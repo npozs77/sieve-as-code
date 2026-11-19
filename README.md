@@ -2,6 +2,14 @@
 
 Proton Mail Sieve filters as code: plan before apply, backup before every write, restore on demand. Built on [`proton-cli`](https://github.com/roman-16/proton-cli) only.
 
+## Highlights
+
+- **Retroactive runs with a preview.** A built-in evaluator for a Sieve subset lists the existing messages a filter would change (sender, subject, location, action) before anything runs. Then a typed confirmation, a snapshot of the preview, and `retroactive-status` to watch Proton finish. A filter it cannot evaluate is reported as not previewable, never guessed.
+- **Terraform-style loop.** `plan` shows a unified diff of every script change, `apply --yes` writes only what differs, and a second `plan` is clean.
+- **Restore you can trust.** Verified, checksummed, owner-only snapshots before every write; `restore` takes its own snapshot first and checks live state against the backup afterwards.
+- **No wrong-account accidents.** Every account has a fingerprint; output and prompts name it, and a mismatch stops the command.
+- **A typed Python API** next to the CLI, built on the same functions.
+
 **Status: feature-complete, not released.** The CLI and the Python API cover every command below; publishing is still to do. Design: [`concept.md`](concept.md).
 
 ## Requirements
@@ -68,6 +76,16 @@ Behaviour:
 - A live-only filter is disabled, never deleted, unless you explicitly override.
 - `apply` stops at the first failure and reports what succeeded, failed and was not attempted; there is no automatic rollback, `restore` is the way back.
 - Every write and check is appended to a local audit log (names and counts, never scripts).
+
+## Running a filter on existing mail
+
+A filter normally acts once, on mail as it arrives. `apply-retroactive NAME` runs one live filter over mail that is **already in the mailbox**, for example to file last year's mail after you add a rule.
+
+- **It runs the whole filter.** Every rule in the script applies to every existing message, so a filter with `expire` or several rules can change far more than the rule you had in mind. Put what you want to run in its own small filter.
+- **Preview first.** A read-only list of the messages it would change (date, sender, subject, current location, action), with Spam excluded. A filter using Sieve the preview does not understand is reported as *not previewable*, never guessed; you can still run it, without a preview or snapshot. Recipient (`to`) matches use Proton's own search, so those previews are marked approximate.
+- **Typed confirmation.** You type the filter name and a reason; both go to the audit log. A confirmed run saves its preview as a snapshot (kept 10 days).
+- **It cannot be cancelled, and it may take hours.** Proton works through the whole mailbox in the background, depending on your mailbox size and Proton's servers; the tool makes no promise about the time. Proton refuses a second run (HTTP 409) until the first has finished, so the preview says whether an earlier run still seems to be in progress and `apply-retroactive` stops before asking you to type anything. That check is a good signal, not proof: Proton has no "is a run active" query. `retroactive-status` reports done, pending and unexpected messages against the snapshot.
+- `retroactive-audit` shows, for every enabled filter, how many messages a run would change, without running anything.
 
 ## Python API
 

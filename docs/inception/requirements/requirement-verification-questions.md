@@ -306,3 +306,13 @@ Found by running `restore` on a real account (Unit 9 acceptance). `restore --yes
 [Suggested]: A
 [Justification]: A restore that deletes what the plan calls clean can destroy a filter the user only disabled after the backup. Showing the executed plan makes the output the single source of what will happen (NFR-SAFE.1).
 [Answer]: A — a gap (the product missed what FR-BAK.4 already says), fixed in Unit 6 `restore` and Unit 9 rendering; approved with Gate 6.
+
+### Q34. A second retroactive run while one is in progress
+Found on a real account: a run over a whole mailbox (about 12,400 messages) took a long time, and a second run during it waited inside `proton`, which kept retrying, and then failed with a raw HTTP 409. How long a run takes depends on the mailbox and on Proton's load, so no duration is promised. `proton-cli` offers no "is a run active" query. What does the tool do?
+- A) The preview states Proton's status. A run is refused at once when the newest retroactive snapshot is under 24 hours old and still has messages pending, and an HTTP 409 is reported plainly. No queue
+- B) Queue the run and start it when Proton is free
+- C) Leave the raw error
+
+[Suggested]: A
+[Justification]: "Recent snapshot with pending messages" is a good signal, not proof, so the 409 message stays as the fallback and the window bounds a wrong refusal. A queue would run on a changed mailbox with a stale confirmation, against the typed-confirmation rule (NFR-SAFE.1); a later `--wait` that re-shows the preview and asks again is a roadmap candidate.
+[Answer]: A — the user asked for the check to be part of the preview and approved the change (Gate 3).

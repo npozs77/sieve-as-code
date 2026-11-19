@@ -113,6 +113,7 @@ RetroPreview (frozen)
   filter: str; previewable: bool; reason: str | None
   approximate: bool; entries: tuple[Entry, ...]
   spam_excluded: int; declared_differs: bool
+  busy: str | None = None                        — BR-31
 
 RetroReport (frozen)
   preview: RetroPreview; refused: bool = False; started: bool = False
@@ -124,7 +125,7 @@ Unexpected (frozen): message_id: str; reason: Literal["new", "gone"]
 RetroStatus (frozen)
   filter: str; snapshot: Path; done: int
   pending: tuple[Entry, ...]; unexpected: tuple[Unexpected, ...]
-  script_changed: bool
+  script_changed: bool; in_progress: bool = False  — BR-31
 
 AuditRow (frozen): name: str; changes: int | None; note: str | None
 RetroAudit (frozen): rows: tuple[AuditRow, ...]

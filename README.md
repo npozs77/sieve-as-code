@@ -19,6 +19,7 @@ Proton Mail Sieve filters as code: plan before apply, backup before every write,
 | [User guide](docs/user-guide.md) | Installing, commands, filter files, restore, retroactive runs, Python API, troubleshooting |
 | [Architecture](docs/architecture.md) | How it is built and why |
 | [Developer guide](docs/developer-guide.md) | Setup, tests, conventions, pull requests |
+| [Releasing](docs/operations/deployment.md) | Maintainer's release checklist |
 
 ## Requirements
 

@@ -110,6 +110,20 @@ Behaviour is specified before it is built:
 
 For a change in behaviour, update the requirement or rule first, then the code and tests. A fix that makes the code match an existing rule needs no new rule. The [roadmap](../ROADMAP.md) lists candidate work.
 
+## A new `proton-cli` version
+
+`proton-cli` is unofficial, so check each new version before relying on it. The unit tests cannot: they use the fake.
+
+1. Read its release notes for changes to the commands in `_client.py`.
+2. Install it, then run both [real-account suites](#tests-on-real-accounts).
+3. On a real account, run `sieve-as-code retroactive-audit` (read-only) to check that message listings still parse.
+4. If something changed, update `_client.py`, `tests/fake_proton.py` and the tests together.
+5. To raise the minimum version, change `TESTED_MINIMUM` in `_client.py`, the fake's version, the README, the user guide and the changelog.
+
+## Releasing
+
+Only the maintainer publishes. Follow [Releasing](operations/deployment.md).
+
 ## Pull requests and CI
 
 1. Work on a branch; do not commit to `main`.

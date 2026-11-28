@@ -64,7 +64,7 @@ uv pip install --python "$D/venv/bin/python" --no-deps \
 ```
 
 - [ ] Both commands print the release-candidate version; the second also prints the number of public names.
-- [ ] The project page reads correctly and its links work.
+- [ ] The project page reads correctly and its links work. Links point to `main`, so those to files new in this release work only after the merge.
 
 If `pyproject.toml` has new runtime dependencies, add them to the first install command.
 

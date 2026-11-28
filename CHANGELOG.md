@@ -2,7 +2,9 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com). Semver, provisional until 1.0: the 0.x API and CLI options may still change, with an entry here.
 
-## Unreleased (first release, 0.1.0)
+## 0.1.0 - 2026-11-28
+
+First release.
 
 Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, back up, restore. Tested with `proton-cli` 4.3.0 and Python 3.12, 3.13 and 3.14.
 
@@ -48,7 +50,7 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 
 ### Documentation
 
-- User guide, architecture and developer guide in `docs/`.
+- User guide, architecture, developer guide and release checklist in `docs/` on GitHub.
 
 ### Testing
 

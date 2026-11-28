@@ -15,14 +15,14 @@ You need:
 - Linux or macOS, and Python 3.12 or newer.
 - [`proton-cli`](https://github.com/roman-16/proton-cli) 4.3.0 or newer (the `proton` command). 4.3.0 is the tested version. An older one prints a warning and continues.
 
-The package is not on PyPI yet. Install it from a clone with [`uv`](https://docs.astral.sh/uv/):
+Install the command from PyPI with [`uv`](https://docs.astral.sh/uv/):
 
 ```sh
-git clone https://github.com/npozs77/sieve-as-code.git
-cd sieve-as-code
-uv tool install .
+uv tool install sieve-as-code
 sieve-as-code --version
 ```
+
+`pip install sieve-as-code` in a virtual environment works too, and is the way to use the [Python API](#python-api) in your own project. To work on the code, see the [developer guide](developer-guide.md#setup).
 
 ## First run
 

@@ -10,16 +10,16 @@ Proton Mail Sieve filters as code: plan before apply, backup before every write,
 - **No wrong-account accidents.** Every account has a fingerprint; output and prompts name it, and a mismatch stops the command.
 - **A typed Python API** next to the CLI, built on the same functions.
 
-**Status: feature-complete, not released.** The CLI and the Python API cover every command below; publishing is still to do. Design: [`concept.md`](concept.md).
+**Status: 0.1.0, the first release.** The CLI and the Python API cover every command below; both may still change until 1.0. Design: [`concept.md`](https://github.com/npozs77/sieve-as-code/blob/main/concept.md).
 
 ## Documentation
 
 | Guide | For |
 |-------|-----|
-| [User guide](docs/user-guide.md) | Installing, commands, filter files, restore, retroactive runs, Python API, troubleshooting |
-| [Architecture](docs/architecture.md) | How it is built and why |
-| [Developer guide](docs/developer-guide.md) | Setup, tests, conventions, pull requests |
-| [Releasing](docs/operations/deployment.md) | Maintainer's release checklist |
+| [User guide](https://github.com/npozs77/sieve-as-code/blob/main/docs/user-guide.md) | Installing, commands, filter files, restore, retroactive runs, Python API, troubleshooting |
+| [Architecture](https://github.com/npozs77/sieve-as-code/blob/main/docs/architecture.md) | How it is built and why |
+| [Developer guide](https://github.com/npozs77/sieve-as-code/blob/main/docs/developer-guide.md) | Setup, tests, conventions, pull requests |
+| [Releasing](https://github.com/npozs77/sieve-as-code/blob/main/docs/operations/deployment.md) | Maintainer's release checklist |
 
 ## Requirements
 
@@ -28,9 +28,10 @@ Proton Mail Sieve filters as code: plan before apply, backup before every write,
 
 ## Quick start
 
-Install from a clone ([details](docs/user-guide.md#install)), then:
+Install ([details](https://github.com/npozs77/sieve-as-code/blob/main/docs/user-guide.md#install)), sign in and import:
 
 ```sh
+uv tool install sieve-as-code        # or: pip install sieve-as-code
 proton --profile personal account login
 export SIEVE_AS_CODE_ACCOUNT=personal
 sieve-as-code backup                 # keep a copy of what you have now
@@ -54,9 +55,9 @@ sieve-as-code retroactive-status [SNAPSHOT]  # done / pending / unexpected since
 sieve-as-code retroactive-audit      # messages each enabled filter would change
 ```
 
-Every command takes `--account NAME`. Options, exit codes and behaviour: [user guide](docs/user-guide.md#commands).
+Every command takes `--account NAME`. Options, exit codes and behaviour: [user guide](https://github.com/npozs77/sieve-as-code/blob/main/docs/user-guide.md#commands).
 
-A retroactive run **cannot be cancelled** and runs the whole filter on all your mail; read [Filters on existing mail](docs/user-guide.md#filters-on-existing-mail) first.
+A retroactive run **cannot be cancelled** and runs the whole filter on all your mail; read [Filters on existing mail](https://github.com/npozs77/sieve-as-code/blob/main/docs/user-guide.md#filters-on-existing-mail) first.
 
 ## Python API
 
@@ -67,8 +68,8 @@ result = sac.plan(account="personal")      # PlanResult
 sac.apply(account="personal", confirmed=True)
 ```
 
-The functions are listed in the [user guide](docs/user-guide.md#python-api). Versioning follows semver and is provisional until 1.0: the 0.x API may still change, with a [changelog](CHANGELOG.md) entry. Direction up to 1.0: [`ROADMAP.md`](ROADMAP.md).
+The functions are listed in the [user guide](https://github.com/npozs77/sieve-as-code/blob/main/docs/user-guide.md#python-api). Versioning follows semver and is provisional until 1.0: the 0.x API may still change, with a [changelog](https://github.com/npozs77/sieve-as-code/blob/main/CHANGELOG.md) entry. Direction up to 1.0: [`ROADMAP.md`](https://github.com/npozs77/sieve-as-code/blob/main/ROADMAP.md).
 
-> **Use at your own risk.** This tool changes the filters of a real mailbox through an unofficial client, and a retroactive run can move years of mail with no way to cancel it. It is provided as is, without warranty (see [`LICENSE`](LICENSE)). Read the plan, keep the backups, and test on an account you can afford to break.
+> **Use at your own risk.** This tool changes the filters of a real mailbox through an unofficial client, and a retroactive run can move years of mail with no way to cancel it. It is provided as is, without warranty (see [`LICENSE`](https://github.com/npozs77/sieve-as-code/blob/main/LICENSE)). Read the plan, keep the backups, and test on an account you can afford to break.
 
 Licence: MIT.

@@ -26,7 +26,8 @@
 | User, architecture and developer guides | Written |
 | Live and two-account suites on the release commit | Passed on `38fa1ca`; repeat on the release commit |
 | TestPyPI trial | To do |
-| README ready to be the PyPI page | To do |
-| sdist contents decided | To do |
+| Version 0.1.0 and dated changelog | Done |
+| README ready to be the PyPI page | Done; confirm the rendering in the TestPyPI trial |
+| sdist contents decided | Done |
 | Busy-state refusal checked on a real account on the release code | Accepted gap (Gate 6); check at the next real retroactive run |
 | Release published and verified | To do |

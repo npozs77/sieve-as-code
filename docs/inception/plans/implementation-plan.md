@@ -37,6 +37,7 @@ Project-wide workflow facts. Unit 1 owns setup; Operations owns publishing.
 | Decision | Value |
 |---|---|
 | Format | PyPI wheel + sdist, console script `sieve-as-code` |
+| Sdist contents | Without `docs/`, `.github/`, `concept.md`, `.gitleaks.toml` (repository-only) |
 | Registry | PyPI (package name free as of 2026-10-31) |
 | Versioning | Semantic versioning; only documented functions are public API |
 | Install | `uv tool install sieve-as-code` or `pip install sieve-as-code` |

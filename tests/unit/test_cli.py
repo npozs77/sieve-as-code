@@ -212,7 +212,15 @@ def test_renderers_show_every_part_of_a_result() -> None:  # BR-7, BR-9, BR-11
         ("old",),
     )
     lines = cli._plan_lines(plan)
-    assert "reorder: ('a', 'b') -> ('b', 'a')" in lines
+    start = lines.index("reorder:")
+    assert lines[start + 1 : start + 7] == [
+        "    --- live",
+        "    +++ declared",
+        "    @@ -1,2 +1,2 @@",
+        "    +b",
+        "     a",
+        "    -b",
+    ]
     assert "warning: a uses vnd.proton.expire" in lines
     assert "info: old is live-only and disabled" in lines
     audit_failed = ApplyReport(plan, audit_error="disk full")
@@ -264,7 +272,8 @@ def test_refused_import_shows_the_enabled_change_and_the_reorder(
     declare(env, b="stop;", a="keep;")
     code, out, _ = run("import")
     assert code == 1 and "changed: a\n    enabled -> False\nchanged: b\n    ---" in out
-    assert "reorder: ('b', 'a') -> ('a', 'b')" in out
+    assert "reorder:\n    --- local\n    +++ live\n" in out
+    assert "    +a\n     b\n    -a\n" in out
 
 
 def test_refused_sieve_import_labels_the_diff_with_its_source(
@@ -275,6 +284,16 @@ def test_refused_sieve_import_labels_the_diff_with_its_source(
     source.write_text("keep;\n")
     code, out, _ = run("import", "--sieve", str(source))
     assert code == 1 and "--- local" in out and "+++ sieve file" in out
+
+
+def test_import_with_nothing_to_write_says_no_changes(
+    run: Any, env: AccountPaths, fake_proton: FakeProton
+) -> None:  # BR-13
+    fake_proton.add_filter("a", "keep;")
+    code, out, _ = run("import")
+    assert code == 0 and "no changes" not in out
+    code, out, _ = run("import")
+    assert code == 0 and out.endswith("no changes\n")
 
 
 def test_import_sieve_files_and_conflicting_arguments(

@@ -325,3 +325,12 @@ Found while checking the user guide against the code. FR-DISC.2 requires a refus
 [Suggested]: A
 [Justification]: `--force` overwrites local edits, so what it overwrites must be visible first. Script text on the terminal is already accepted (RVQ-Q32); errors and the audit log stay free of it (NFR-SAFE.2).
 [Answer]: A — a gap (the product missed what FR-DISC.2 already says), fixed in Unit 7 and Unit 9; user: "we can go with your recommendation".
+
+### Q36. Readable order changes, and an import with nothing to do
+Found on a real account: an order change printed both full sequences, one line each, so two swapped names among 11 filters were hard to find; and an `import` with nothing to write printed only the account line. How should both read?
+- A) An order change is a unified diff of the two sequences, like a script change, still one entry (FR-PLAN.2), in every command that shows one; an `import` that writes nothing says `no changes`
+- B) Leave both as they are
+
+[Suggested]: A
+[Justification]: The diff shows what moved, in the form the user already reads for scripts; silence does not tell success from a skipped step.
+[Answer]: A — the user asked to fix both now and approved the change (Gate 3).

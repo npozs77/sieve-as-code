@@ -11,7 +11,7 @@ from sieve_as_code._apply import ApplyReport
 from sieve_as_code._declared import render
 from sieve_as_code._importer import ImportReport
 from sieve_as_code._model import SieveAsCodeError, ValidationError
-from sieve_as_code._plan import PlanEntry, PlanResult
+from sieve_as_code._plan import PlanEntry, PlanResult, Reorder
 from sieve_as_code._restore import RestoreReport
 from sieve_as_code._retroactive import RetroPreview, RetroReport
 from sieve_as_code._settings import account_paths, resolve_account
@@ -37,20 +37,28 @@ def _show(args: argparse.Namespace, lines: Sequence[str]) -> None:
         print(line)
 
 
+def _diff_lines(
+    before: Sequence[str], after: Sequence[str], old: str, new: str
+) -> list[str]:
+    """BR-11: an indented unified diff of two lists of lines."""
+    diff = difflib.unified_diff(
+        before, after, fromfile=old, tofile=new, lineterm="", n=2
+    )
+    return [f"    {line}" for line in diff]
+
+
+def _reorder_lines(reorder: Reorder, old: str, new: str) -> list[str]:
+    """BR-11: the one order change, showing what moved."""
+    return ["reorder:", *_diff_lines(reorder.old, reorder.new, old, new)]
+
+
 def _script_lines(entry: PlanEntry, old: str, new: str) -> list[str]:
     """BR-11: a created filter's script, or a unified diff of a content change."""
     if entry.kind == "create" and entry.after is not None:
         return [f"    + {line}" for line in entry.after.split("\n")]
     if entry.kind == "content" and entry.before is not None and entry.after is not None:
-        diff = difflib.unified_diff(
-            entry.before.split("\n"),
-            entry.after.split("\n"),
-            fromfile=old,
-            tofile=new,
-            lineterm="",
-            n=2,
-        )
-        return [f"    {line}" for line in diff]
+        before, after = entry.before.split("\n"), entry.after.split("\n")
+        return _diff_lines(before, after, old, new)
     return []
 
 
@@ -76,7 +84,7 @@ def _plan_lines(
         lines.append(f"{entry.kind}: {entry.name}{state}")
         lines += _script_lines(entry, old, new)
     if result.reorder:
-        lines.append(f"reorder: {result.reorder.old} -> {result.reorder.new}")
+        lines += _reorder_lines(result.reorder, old, new)
     lines += [f"warning: {f.name} uses {f.extension}" for f in result.flags]
     lines += [
         f"info: {name} is live-only and disabled" for name in result.informational
@@ -196,12 +204,14 @@ def _import_lines(report: ImportReport, source: str) -> list[str]:
                 lines.append(f"    enabled -> {entry.enabled}")
             lines += _script_lines(entry, "local", source)
     if report.reorder:
-        lines.append(f"reorder: {report.reorder.old} -> {report.reorder.new}")
+        lines += _reorder_lines(report.reorder, "local", source)
     lines += [f"preserved (local only): {name}" for name in report.preserved]
     lines += [f"renamed: {r.original} -> {r.name}" for r in report.renamed]
     lines += [f"wrote: {path}" for path in report.written]
     if report.refused:
         lines.append("nothing written; re-run with --force")
+    elif not report.written:
+        lines.append("no changes")
     return lines
 
 

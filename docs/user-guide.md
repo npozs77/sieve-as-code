@@ -138,7 +138,7 @@ Every command accepts `--account NAME` and prints the account and its fingerprin
 
 ### import
 
-If importing would change an existing local filter or move an entry in your order, nothing is written. For each affected filter, the command shows the script differences (lines marked `-` are in your file, `+` in the incoming version) and any change to `enabled`, plus the old and new order if entries move. Run it again with `--force` to accept them.
+If importing would change an existing local filter or move an entry in your order, nothing is written. For each affected filter, the command shows the script differences (lines marked `-` are in your file, `+` in the incoming version) and any change to `enabled`, plus the order differences if entries move. Run it again with `--force` to accept them. When there is nothing to write, it prints `no changes`.
 
 Filters that exist only in your files are never deleted. Importing a `.sieve` file over an existing filter keeps that filter's `enabled` setting.
 
@@ -151,7 +151,7 @@ Filters that exist only in your files are never deleted. Importing a `.sieve` fi
 | `content:` | The script changes, followed by the differences |
 | `enabled:` | The filter is switched on or off |
 | `live-only:` | Enabled in Proton but not in your files |
-| `reorder:` | Old and new order, always as a single entry |
+| `reorder:` | The order changes, shown as differences between the two lists of names; always a single entry. A moved filter appears as a removed and an added line |
 | `warning:` | The filter uses `vnd.proton.expire`, which makes mail expire |
 | `info:` | A filter only in Proton that is already disabled; left alone |
 | `renamed:` | Several live filters share a name and are shown numbered; Proton is not renamed |

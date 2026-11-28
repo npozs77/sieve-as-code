@@ -9,6 +9,7 @@ from pathlib import Path
 import sieve_as_code as api
 from sieve_as_code._apply import ApplyReport
 from sieve_as_code._declared import render
+from sieve_as_code._importer import ImportReport
 from sieve_as_code._model import SieveAsCodeError, ValidationError
 from sieve_as_code._plan import PlanEntry, PlanResult
 from sieve_as_code._restore import RestoreReport
@@ -183,6 +184,27 @@ def _apply(args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
+def _import_lines(report: ImportReport, source: str) -> list[str]:
+    """BR-13: what differs from the local files, and what was written."""
+    lines = [f"new: {name}" for name in report.new]
+    for name in report.changed:
+        lines.append(f"changed: {name}")
+        for entry in report.differences:
+            if entry.name != name:
+                continue
+            if entry.kind == "enabled":
+                lines.append(f"    enabled -> {entry.enabled}")
+            lines += _script_lines(entry, "local", source)
+    if report.reorder:
+        lines.append(f"reorder: {report.reorder.old} -> {report.reorder.new}")
+    lines += [f"preserved (local only): {name}" for name in report.preserved]
+    lines += [f"renamed: {r.original} -> {r.name}" for r in report.renamed]
+    lines += [f"wrote: {path}" for path in report.written]
+    if report.refused:
+        lines.append("nothing written; re-run with --force")
+    return lines
+
+
 def _import(args: argparse.Namespace) -> int:
     """BR-13: import live filters or `.sieve` files."""
     if args.sieve and args.name:
@@ -192,14 +214,7 @@ def _import(args: argparse.Namespace) -> int:
         report = api.import_sieve_files(sources, account=args.account, force=args.force)
     else:
         report = api.import_live(args.name, account=args.account, force=args.force)
-    lines = [f"new: {name}" for name in report.new]
-    lines += [f"changed: {name}" for name in report.changed]
-    lines += [f"preserved (local only): {name}" for name in report.preserved]
-    lines += [f"renamed: {r.original} -> {r.name}" for r in report.renamed]
-    lines += [f"wrote: {path}" for path in report.written]
-    if report.refused:
-        lines.append("nothing written; re-run with --force")
-    _show(args, lines)
+    _show(args, _import_lines(report, "sieve file" if args.sieve else "live"))
     return 0 if report.ok else 1
 
 

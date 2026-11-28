@@ -316,3 +316,12 @@ Found on a real account: a run over a whole mailbox (about 12,400 messages) took
 [Suggested]: A
 [Justification]: "Recent snapshot with pending messages" is a good signal, not proof, so the 409 message stays as the fallback and the window bounds a wrong refusal. A queue would run on a changed mailbox with a stale confirmation, against the typed-confirmation rule (NFR-SAFE.1); a later `--wait` that re-shows the preview and asks again is a roadmap candidate.
 [Answer]: A — the user asked for the check to be part of the preview and approved the change (Gate 3).
+
+### Q35. Defect: a refused import showed no differences
+Found while checking the user guide against the code. FR-DISC.2 requires a refused `import` to print the local-vs-live diff. It printed only the names of changed filters, and nothing when the refusal was for the order, so the user could not see what `--force` would overwrite. What does `import` print?
+- A) For each changed filter, a unified diff of the script and the new `enabled` value; for a moved order entry, the old and new sequence. Printed whether the import is refused or forced
+- B) Keep names only and weaken FR-DISC.2
+
+[Suggested]: A
+[Justification]: `--force` overwrites local edits, so what it overwrites must be visible first. Script text on the terminal is already accepted (RVQ-Q32); errors and the audit log stay free of it (NFR-SAFE.2).
+[Answer]: A — a gap (the product missed what FR-DISC.2 already says), fixed in Unit 7 and Unit 9; user: "we can go with your recommendation".

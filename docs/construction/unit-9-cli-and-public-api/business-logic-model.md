@@ -155,12 +155,12 @@ The documented surface (BR-1) and the `sieve-as-code` command. Operations will d
 | BR-8 | Unit | no `--yes` → plan printed, refusal, exit 1, fake unchanged; `--yes` writes; `--allow-delete` only on `apply` | `tests/unit/test_cli.py` |
 | BR-9 | Unit | exact name and reason run; wrong case → refused; EOF → refused; no entries → no prompt; prompt names account and fingerprint; no `--yes` option  ; busy preview → exit 1, no prompt, no second apply call; status hint | `tests/unit/test_cli.py` |
 | BR-10 | Unit | first line `account: work (fingerprint …)`; no marker → name alone; mismatch error has no banner | `tests/unit/test_cli.py` |
-| BR-11 | Unit | script text in `discover` and in the plans of `plan`, `apply`, `restore`, `backup-diff` (diff labels); never in the audit log | `tests/unit/test_cli.py` |
-| BR-12, BR-13 | Unit | discover text equals import's file text; renames listed; import refused → `changed` names, exit 1; `--sieve` imports; `NAME` plus `--sieve` → 2 | `tests/unit/test_cli.py` |
+| BR-11 | Unit | script text in `discover`, `import` differences and the plans of `plan`, `apply`, `restore`, `backup-diff` (diff labels); never in the audit log | `tests/unit/test_cli.py` |
+| BR-12, BR-13 | Unit | discover text equals import's file text; renames listed; import refused → `changed` names with differences and reorder, exit 1; `--sieve` imports; `NAME` plus `--sieve` → 2 | `tests/unit/test_cli.py` |
 | BR-14, BR-15 | Unit | `--account` on every subcommand; `--keep-days 0` → 2; no command → 2; `--help`, `--version` → 0; `main` never raises `SystemExit`; entry point in package metadata resolves to `cli:main` | `tests/unit/test_cli.py` |
 | BR-16 | Unit | `__version__` equals `pyproject.toml` | `tests/unit/test_api.py` |
 | BR-17 | Regression | the 571 existing tests pass after the rename | existing files |
 | BR-18 | Live | create, update, enable/disable, reorder, backup, restore, `.sieve` import, invalid script (exit 1, nothing left behind); skipped unless enabled; guard refuses a name without the prefix | `tests/live/test_smoke.py` |
 | BR-19 | Review | README and CHANGELOG match the code at summary time | n/a |
 
-Lenses: **boundary** — `--keep-*` 0, 1; no command; empty plan; EOF at prompt; **parity** — `discover` text equals `import` output; CLI and library give equal results; **derived** — exit code from report `ok`, banner from the marker; **emergent** — `backup --keep-last 1` over several runs, `plan` → `apply --yes` → `plan` clean through `main`; **invariants** — no write without confirmation, no script text outside `discover`, `main` returns an int. Nothing waived.
+Lenses: **boundary** — `--keep-*` 0, 1; no command; empty plan; EOF at prompt; **parity** — `discover` text equals `import` output; CLI and library give equal results; **derived** — exit code from report `ok`, banner from the marker; **emergent** — `backup --keep-last 1` over several runs, `plan` → `apply --yes` → `plan` clean through `main`; **invariants** — no write without confirmation, no script text outside `discover`, plans and `import` differences, `main` returns an int. Nothing waived.

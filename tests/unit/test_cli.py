@@ -250,8 +250,31 @@ def test_import_refuses_differences_without_force(
     declare(env, mine="stop;")
     code, out, _ = run("import")
     assert code == 1 and "changed: mine" in out and "re-run with --force" in out
+    assert "--- local" in out and "+++ live" in out
+    assert "    -stop;" in out and "    +keep;" in out
     code, out, _ = run("import", "mine", "--force")
     assert code == 0 and "wrote:" in out
+
+
+def test_refused_import_shows_the_enabled_change_and_the_reorder(
+    run: Any, env: AccountPaths, fake_proton: FakeProton
+) -> None:  # BR-13
+    fake_proton.add_filter("a", "keep;", 0)
+    fake_proton.add_filter("b", "keep;")
+    declare(env, b="stop;", a="keep;")
+    code, out, _ = run("import")
+    assert code == 1 and "changed: a\n    enabled -> False\nchanged: b\n    ---" in out
+    assert "reorder: ('b', 'a') -> ('a', 'b')" in out
+
+
+def test_refused_sieve_import_labels_the_diff_with_its_source(
+    run: Any, env: AccountPaths, tmp_path: Path
+) -> None:  # BR-13
+    declare(env, rule="stop;")
+    source = tmp_path / "rule.sieve"
+    source.write_text("keep;\n")
+    code, out, _ = run("import", "--sieve", str(source))
+    assert code == 1 and "--- local" in out and "+++ sieve file" in out
 
 
 def test_import_sieve_files_and_conflicting_arguments(

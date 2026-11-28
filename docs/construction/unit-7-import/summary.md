@@ -52,3 +52,4 @@ No gaps.
 
 - BR-9 and BR-10 were clarified in the rules: dangling order entries are dropped, and a missing order file is never a reorder.
 - Unit 3 BR-11 (collision error) is replaced by BR-20; the Unit 3 logic model is updated.
+- Defect (RVQ-Q35): a refused import showed no differences. `ImportReport` gains `differences` and `reorder` (BR-11, BR-16); `_importer.py:_differences`, `_new_order`. Test: `test_changed_script_enabled_or_moved_entry_is_refused_and_force_writes`.

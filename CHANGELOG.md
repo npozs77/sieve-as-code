@@ -46,6 +46,10 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - `sieve_as_code.__all__` is the whole public surface: 14 functions (`discover`, `plan`, `apply`, `import_live`, `import_sieve_files`, `backup`, `backup_diff`, `restore`, `retroactive_preview`, `apply_retroactive`, `retroactive_status`, `retroactive_audit`, `load_declared`, `validate_declared`), frozen result dataclasses and the errors `SieveAsCodeError`, `ValidationError`, `ClientError`, `BackupError`.
 - Subjects are positional, everything else keyword-only; each function resolves the account, connects and checks it. Paths and the client are not part of the API. Results only gain fields with defaults.
 
+### Documentation
+
+- User guide, architecture and developer guide in `docs/`.
+
 ### Testing
 
 - 689 unit tests (including property-based tests) at 100% line coverage; `proton-cli` is faked only at its subprocess boundary.

@@ -44,7 +44,7 @@ All code is in `src/sieve_as_code/`. Modules are functions plus frozen dataclass
 | `_restore.py` | Plans from a snapshot, writes, then verifies |
 | `_backup.py` | Writes, reads, compares and prunes snapshots |
 | `_importer.py` | Writes live filters or `.sieve` files into declared files |
-| `_retroactive.py` | Preview, confirmed run, busy check, status, audit report |
+| `_retroactive.py` | Preview, confirmed run, last attempt, status, audit report |
 | `_sieve_eval.py` | Parses and evaluates the previewable Sieve subset; no input or output |
 | `_settings.py` | Environment variables and per-account paths |
 | `_audit.py` | Appends audit lines |
@@ -99,10 +99,8 @@ flowchart TD
     C -->|"no"| E["not previewable"]
     D --> F{"anything to change?"}
     F -->|"no"| Z["stop"]
-    F -->|"yes"| G
-    E --> G{"earlier run still pending?"}
-    G -->|"yes"| Y["refuse: busy"]
-    G -->|"no"| H{"typed name and reason match?"}
+    F -->|"yes"| H
+    E --> H{"typed name and reason match?"}
     H -->|"no"| X["refuse"]
     H -->|"yes"| I["save snapshot if previewable"]
     I --> J["start filters apply and audit the result"]
@@ -110,7 +108,7 @@ flowchart TD
 
 - The command line previews, asks, then calls the run function, which **builds the preview again**. The saved snapshot therefore reflects the mailbox at run time, which can differ slightly from what was on screen.
 - Recipient tests use Proton's recipient search, because the message listing has no `to` field. Those previews are marked approximate.
-- Proton cannot report whether a run is active. The busy check infers it: the newest snapshot is under 24 hours old and the live filter would still change some of its messages. A run without a snapshot is not detected; Proton's own refusal is then reported.
+- Proton cannot report whether a run is active, so the tool gives no verdict and never blocks on one. It shows what is recorded: the newest snapshot whose messages still match, and that attempt's result from the audit log. Proton decides whether it accepts a run.
 
 ## State on disk
 

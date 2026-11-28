@@ -5,10 +5,10 @@ import json
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from sieve_as_code._apply import check_client
-from sieve_as_code._audit import record_check, record_write
+from sieve_as_code._audit import find_write, record_check, record_write
 from sieve_as_code._backup import (
     SNAPSHOT_TIME,
     checksum,
@@ -46,7 +46,6 @@ _SYSTEM_FOLDERS = {
 }
 _SYSTEM_TARGETS = {"inbox": "0", "archive": "6", "trash": "3", "spam": "4"}
 _RETENTION = timedelta(days=10)
-_BUSY_WINDOW = timedelta(hours=24)  # BR-31
 _COMMAND = "apply-retroactive"
 _FORMAT = 1
 _KEYS = {
@@ -73,6 +72,19 @@ class Entry:
     actions: tuple[str, ...]
 
 
+AttemptResult = Literal["accepted", "refused", "unconfirmed"]
+
+
+@dataclass(frozen=True)
+class LastAttempt:
+    """What is recorded about the newest run attempt of this tool. BR-31."""
+
+    filter: str
+    started: datetime
+    result: AttemptResult | None  # None: the audit log does not say
+    matching: int
+
+
 @dataclass(frozen=True)
 class RetroPreview:
     """What `filters apply` would change for one filter. BR-11, BR-14, BR-15."""
@@ -84,7 +96,7 @@ class RetroPreview:
     entries: tuple[Entry, ...]
     spam_excluded: int
     declared_differs: bool
-    busy: str | None = None  # BR-31: an earlier run still seems to be in progress
+    last_attempt: LastAttempt | None = None
 
 
 @dataclass(frozen=True)
@@ -123,7 +135,6 @@ class RetroStatus:
     pending: tuple[Entry, ...]
     unexpected: tuple[Unexpected, ...]
     script_changed: bool
-    in_progress: bool = False  # BR-31
 
 
 @dataclass(frozen=True)
@@ -333,7 +344,7 @@ def _preview(
     differs = _declared_differs(paths, live)
     mail = _read_mail(client)
     shown = _build(mail, live, differs)
-    return replace(shown, busy=_busy(paths, client, mail)), live
+    return replace(shown, last_attempt=_last_attempt(paths, client, mail)), live
 
 
 def preview(paths: AccountPaths, client: ProtonClient, name: str) -> RetroPreview:
@@ -385,6 +396,13 @@ def _prune(paths: AccountPaths, newest: Path) -> str | None:
     return error
 
 
+def _result(error: ClientError | None) -> AttemptResult:
+    """BR-23: only success and Proton's refusal are known outcomes."""
+    if error is None:
+        return "accepted"
+    return "refused" if error.refused else "unconfirmed"
+
+
 def _audit_run(
     paths: AccountPaths, report: RetroReport, reason: str, error: ClientError | None
 ) -> RetroReport:
@@ -394,6 +412,8 @@ def _audit_run(
         "name": report.preview.filter,
         "reason": reason,
         "messages": len(report.preview.entries) if report.preview.previewable else None,
+        "snapshot": report.snapshot.name if report.snapshot else None,
+        "result": _result(error),
     }
     if error is not None:
         detail["exit_code"] = error.exit_code
@@ -416,9 +436,6 @@ def run(
     shown, live = _preview(paths, client, name)
     if shown.previewable and not shown.entries:
         return RetroReport(shown)
-    if shown.busy:  # BR-31
-        record_check(paths.audit_log, "busy", {"command": _COMMAND, "name": name})
-        return RetroReport(shown, refused=True)
     if confirmed_name != name or not reason.strip():
         record_check(paths.audit_log, "refused", {"command": _COMMAND, "name": name})
         return RetroReport(shown, refused=True)
@@ -502,40 +519,38 @@ def _started(path: Path) -> datetime | None:
         return None
 
 
-def _is_recent(path: Path) -> bool:
-    """BR-31: started within the last 24 hours."""
-    started = _started(path)
-    return started is not None and datetime.now(UTC) - started <= _BUSY_WINDOW
-
-
-def _pending(client: ProtonClient, stored: _Stored, mail: _Mail) -> int | None:
+def _matching(client: ProtonClient, stored: _Stored, mail: _Mail) -> int:
     """BR-31: how many of a snapshot's messages the live filter would still change."""
     found = next((f for f in discover(client).filters if f.name == stored.filter), None)
     if found is None or not found.enabled:
-        return None
-    current = _build(mail, found, False)
-    if not current.previewable:
-        return None
-    return sum(e.message_id in stored.messages for e in current.entries)
+        return 0
+    return sum(
+        e.message_id in stored.messages for e in _build(mail, found, False).entries
+    )
 
 
-def _busy(paths: AccountPaths, client: ProtonClient, mail: _Mail) -> str | None:
-    """BR-31: the earlier run that still seems to be in progress, if any."""
+def _recorded_result(audit_log: Path, snapshot: str) -> AttemptResult | None:
+    """BR-31: the result the audit log holds for the attempt behind `snapshot`."""
+    detail = find_write(audit_log, "snapshot", snapshot)
+    value = detail.get("result") if detail else None
+    return next((known for known in get_args(AttemptResult) if known == value), None)
+
+
+def _last_attempt(
+    paths: AccountPaths, client: ProtonClient, mail: _Mail
+) -> LastAttempt | None:
+    """BR-31: the newest attempt, while its messages still match. Never blocks."""
     try:
         newest = _snapshot_path(None, paths.retroactive_dir)
-        if not _is_recent(newest):
-            return None
         stored = _read_snapshot(newest, paths, client.fingerprint)
-        count = _pending(client, stored, mail)
     except BackupError:
         return None
     started = _started(newest)
-    if not count or started is None:
+    matching = _matching(client, stored, mail) if started else 0
+    if started is None or not matching:
         return None
-    return (
-        f"An earlier run ({stored.filter!r}, started {started:%Y-%m-%d %H:%M} UTC) "
-        f"still has {count} messages pending."
-    )
+    result = _recorded_result(paths.audit_log, newest.name)
+    return LastAttempt(stored.filter, started, result, matching)
 
 
 def status(
@@ -567,7 +582,6 @@ def status(
         pending,
         unexpected,
         changed != stored.script_sha256,
-        _is_recent(stored.path) and bool(pending),  # BR-31
     )
 
 

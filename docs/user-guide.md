@@ -211,9 +211,20 @@ Anything else, including `keep`, makes the filter **not previewable**, with the 
 
 ### While it runs
 
-Proton refuses a second run until the first has finished. If a run started in the last 24 hours still has previewed messages pending, the preview shows `Proton status: BUSY` and the command stops without asking you to confirm. This is a good indication, not proof: Proton offers no way to ask whether a run is active. If you are sure none is, delete that run's snapshot from `~/.local/state/sieve-as-code/<account>/retroactive/` and retry.
+Proton offers no way to ask whether a run is active, so the tool does not guess and does not block you. If a run is active, we expect Proton to refuse a second one; we have seen this, but it is not a documented guarantee.
 
-`retroactive-status` compares the current mailbox with the snapshot:
+While some messages of your newest snapshot still match, the preview also shows the last attempt: its filter, start time, recorded result and how many of its messages still match. A matching message does not prove that a run is active.
+
+| Result of an attempt | Meaning |
+|----------------------|---------|
+| `accepted by Proton` | `proton` reported success. This does not mean the run has finished |
+| `refused by Proton, not started` | Proton said another action was in progress |
+| `not confirmed by Proton` | A timeout or another error: it may or may not have started |
+| `result not recorded` | The audit log has no result for it |
+
+Runs started by other tools or devices are not tracked.
+
+`retroactive-status` compares the current mailbox with a snapshot saved by this tool. It is saved before Proton is asked, so after a refused or unconfirmed attempt, `pending` can list messages that no run is processing.
 
 | Result | Meaning |
 |--------|---------|
@@ -289,5 +300,6 @@ Versions follow semantic versioning. Until 1.0 the API and command options may s
 | `'sequence' is missing filter` / `lists unknown filter` | Make `order.yaml` match your filter files |
 | `needs require "..."` | Add the `require` line to that script |
 | `checksum mismatch` | The snapshot was changed or damaged; use another one |
-| `still processing an earlier action` or `did not accept the run` | Wait and try again; check `retroactive-status` after a retroactive run |
+| `Proton refused: another action is in progress` | Nothing was started; try again later |
+| `the run may or may not have started` | Check `retroactive-status` before trying again; it shows what still matches, not whether a run is active |
 | `proton ... is older than the tested` | A warning only; upgrading `proton-cli` is recommended |

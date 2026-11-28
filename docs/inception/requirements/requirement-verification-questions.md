@@ -334,3 +334,13 @@ Found on a real account: an order change printed both full sequences, one line e
 [Suggested]: A
 [Justification]: The diff shows what moved, in the form the user already reads for scripts; silence does not tell success from a skipped step.
 [Answer]: A — the user asked to fix both now and approved the change (Gate 3).
+
+### Q37. Defect: the busy check stated what it could not know
+Found on a real account. During a run started by another tool the preview said `ready`. A confirmed second attempt got no answer, and the next preview then reported that attempt as an earlier run in progress, because its snapshot is saved before the call (it would have blocked the filter for up to 24 hours had nothing else been running). `proton-cli` offers no "is a run active" query, so neither verdict of Q34 can be known. What does the tool report?
+- A) Recorded facts only: no verdict and no blocking; the preview says it cannot be known, shows the last attempt's recorded result (accepted, refused, not confirmed, not recorded) with how many of its messages still match, and points to `retroactive-status`
+- B) Keep the check and delete the snapshot after a refusal
+- C) Remove the feature, keeping only the error messages
+
+[Suggested]: A
+[Justification]: A clear refusal is only one way an attempt fails; after a timeout the outcome is unknown, so B still guesses. Proton is the one that knows whether it accepts a run. Replaces the choice of Q34.
+[Answer]: A — the user asked to keep to what is known and approved the change (Gate 3).

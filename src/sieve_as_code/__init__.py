@@ -39,6 +39,7 @@ from sieve_as_code._restore import RestoreReport
 from sieve_as_code._retroactive import (
     AuditRow,
     Entry,
+    LastAttempt,
     RetroAudit,
     RetroPreview,
     RetroReport,
@@ -68,6 +69,7 @@ __all__ = [
     "FilterSet",
     "Flag",
     "ImportReport",
+    "LastAttempt",
     "MissingTarget",
     "PlanEntry",
     "PlanResult",

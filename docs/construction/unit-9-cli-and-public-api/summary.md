@@ -9,7 +9,7 @@
 | `src/sieve_as_code/_*.py` (13) | Renamed from `apply.py` … `sieve_eval.py` (`git mv`); imports updated; no behaviour change |
 | `src/sieve_as_code/_backup.py` | `Snapshot` gains `pruned`, `prune_error` |
 | `tests/unit/test_api.py` | 22 test functions (parametrised) |
-| `tests/unit/test_cli.py` | 32 test functions (parametrised) |
+| `tests/unit/test_cli.py` | 43 test functions (parametrised) |
 | `tests/live/{__init__,conftest,test_smoke}.py` | Opt-in smoke suite, 6 tests |
 | `tests/unit/*`, `tests/conftest.py`, `tests/integration/*` | Import paths only |
 | `Makefile` | `live` target |
@@ -43,7 +43,7 @@ No gaps.
 | BR-6 | `cli.py:main` | `test_plain_errors_name_the_problem_and_exit_one`, `test_validation_errors_exit_two`, `test_interrupt_exits_130_*`, `test_apply_failure_names_*` |
 | BR-7 | `_plan`, `_backup_diff`, `_retroactive_*`, `_restore_lines` | `test_plan_with_drift_exits_one_*`, `test_plan_exits_zero_when_clean`, `test_backup_diff_with_differences_exits_zero`, `test_retroactive_status_and_audit_*`, `test_restore_that_leaves_a_diff_prints_it`, `test_renderers_show_every_part_of_a_result` |
 | BR-8 | `_apply`, `_restore`, `_apply_lines` | `test_apply_without_yes_*`, `test_apply_with_yes_*`, `test_allow_delete_exists_on_apply_only`, `test_restore_without_yes_*` |
-| BR-9 | `_apply_retroactive`, `_status_line`, `_ask`, `_retro_lines` | `test_apply_retroactive_runs_after_*`, `test_apply_retroactive_refuses_*`, `test_apply_retroactive_treats_end_of_input_*`, `test_apply_retroactive_with_nothing_to_do_*`, `test_apply_retroactive_of_an_unpreviewable_filter_*`, `test_apply_retroactive_has_no_yes_option`, `test_apply_retroactive_reports_a_failed_start`, `test_a_busy_proton_stops_the_preview_before_any_prompt`, `test_retroactive_status_says_a_recent_run_may_still_be_in_progress` |
+| BR-9 | `_apply_retroactive`, `_earlier_run_lines`, `_ask`, `_retro_lines` | `test_apply_retroactive_runs_after_*`, `test_apply_retroactive_refuses_*`, `test_apply_retroactive_treats_end_of_input_*`, `test_apply_retroactive_with_nothing_to_do_*`, `test_apply_retroactive_of_an_unpreviewable_filter_*`, `test_apply_retroactive_has_no_yes_option`, `test_apply_retroactive_reports_a_failed_start`, `test_a_last_attempt_is_shown_and_never_stops_the_prompt` |
 | BR-10 | `_identity`, `_show` | `test_output_starts_with_the_account_and_its_fingerprint`, `test_account_line_has_no_fingerprint_*` |
 | BR-11 | `_script_lines`, `_*_lines` | `test_plan_with_drift_*`, `test_plan_shows_a_unified_diff_*`, `test_restore_plan_diffs_*`, `test_apply_plan_shows_the_diff_*`, `test_backup_diff_labels_*`, `test_discover_prints_scripts_*` |
 | BR-12 | `_discover` | `test_discover_prints_scripts_in_import_format_and_writes_nothing` |
@@ -70,3 +70,4 @@ No gaps.
 - Change (RVQ-Q34): `apply-retroactive` prints what the preview is and `Proton status:` before the preview, and stops with exit 1 and no prompt when busy (BR-9); `retroactive-status` notes a run that may still be in progress.
 - Defect (RVQ-Q35): `import` prints the differences and the reorder (BR-11, BR-13); `cli.py:_import_lines`. Tests: `test_import_refuses_differences_without_force`, `test_refused_import_shows_the_enabled_change_and_the_reorder`, `test_refused_sieve_import_labels_the_diff_with_its_source`.
 - Change (Gate 3 approved, RVQ-Q36): order changes print as a diff and an import that writes nothing says `no changes` (BR-11, BR-13); `cli.py:_reorder_lines`, `_diff_lines`, `_import_lines`. Tests: `test_renderers_show_every_part_of_a_result`, `test_refused_import_shows_the_enabled_change_and_the_reorder`, `test_import_with_nothing_to_write_says_no_changes`.
+- Change (Gate 3 approved, RVQ-Q37): replaces the RVQ-Q34 status line and early stop; `apply-retroactive` shows only recorded facts (BR-9) and `LastAttempt` is exported. `cli.py:_earlier_run_lines`.

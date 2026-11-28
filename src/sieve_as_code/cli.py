@@ -266,17 +266,32 @@ def _ask(prompt: str) -> str:
         return ""
 
 
-def _status_line(preview: RetroPreview, snapshots: Path) -> str:
-    """BR-9: whether Proton seems free for a run; BR-31 is a good signal, not proof."""
-    if not preview.busy:
-        return "Proton status: ready, no earlier run in progress that I can see."
-    return (
-        f"Proton status: BUSY. {preview.busy} Proton refuses a second run until it "
-        "finishes, and that may take hours, depending on your mailbox size and "
-        "Proton's servers. Retry later (see `retroactive-status`). If you are sure "
-        f"no run is active, remove that run's snapshot from {snapshots} and retry. "
-        "Nothing was started."
+_ATTEMPT_RESULTS = {
+    "accepted": "accepted by Proton",
+    "refused": "refused by Proton, not started",
+    "unconfirmed": "not confirmed by Proton; it may or may not have started",
+    None: "result not recorded",
+}
+
+
+def _earlier_run_lines(preview: RetroPreview) -> list[str]:
+    """BR-9: only what is recorded about earlier runs; no verdict on Proton."""
+    lines = [
+        "Proton can't tell us whether a run is active. If one is, we expect Proton "
+        "to refuse this one."
+    ]
+    last = preview.last_attempt
+    if last:
+        lines += [
+            f"Last attempt from this tool: {last.filter!r}, "
+            f"{last.started:%Y-%m-%d %H:%M} UTC, {_ATTEMPT_RESULTS[last.result]}.",
+            f"{last.matching} of its messages still match.",
+        ]
+    lines.append(
+        "To see what is still pending, run `retroactive-status`. It only follows "
+        "runs started by this tool."
     )
+    return lines
 
 
 def _apply_retroactive(args: argparse.Namespace) -> int:
@@ -286,13 +301,10 @@ def _apply_retroactive(args: argparse.Namespace) -> int:
         f"Preview of `apply-retroactive {args.name}`: the existing messages this "
         "filter would change. Read-only; nothing runs until you confirm."
     )
-    snapshots = account_paths(resolve_account(args.account)).retroactive_dir
-    _show(args, [intro, _status_line(preview, snapshots), *_preview_lines(preview)])
+    _show(args, [intro, *_earlier_run_lines(preview), *_preview_lines(preview)])
     if preview.previewable and not preview.entries:
         print("nothing to do")
         return 0
-    if preview.busy:
-        return 1
     who = _identity(args.account)
     print(f"This cannot be cancelled once started (account {who}).")
     typed = _ask(f"Type the filter name {args.name!r} to run it: ")
@@ -314,10 +326,6 @@ def _retroactive_status(args: argparse.Namespace) -> int:
     ]
     if status.script_changed:
         lines.append("note: the filter script changed since the run")
-    if status.in_progress:
-        lines.append(
-            "note: this run may still be in progress; Proton works in the background"
-        )
     lines += [
         f"  pending {e.message_id}  {e.date}  {e.sender}  {e.subject}"
         for e in status.pending

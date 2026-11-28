@@ -19,11 +19,11 @@ _TIMEOUT_SECONDS = 30
 _MESSAGES_TIMEOUT_SECONDS = 120
 _STDERR_LIMIT = 200
 _NO_ANSWER = "gave no answer within"
-_BUSY_MARKER = "Another action is currently in progress"  # Unit 8 BR-32
-_BUSY_MESSAGE = (
-    "Proton is still processing an earlier action on this mailbox (for example a "
-    "retroactive run, which may take hours, depending on your mailbox size and "
-    "Proton's servers); try again later"
+_REFUSED_MARKER = "Another action is currently in progress"  # Unit 8 BR-32
+_REFUSED_MESSAGE = (
+    "Proton refused: another action is in progress on this mailbox, so this was "
+    "not started (a retroactive run may take hours, depending on your mailbox size "
+    "and Proton's servers); try again later"
 )
 _SETTINGS = ("mail", "settings")
 _FILTERS = _SETTINGS + ("filters",)
@@ -218,8 +218,8 @@ class ProtonClient:
         result = _spawn([*argv, *path, *args], stdin, timeout)
         if result.returncode == 0:
             return result.stdout
-        if _BUSY_MARKER in result.stderr:
-            raise ClientError(_BUSY_MESSAGE, result.returncode)
+        if _REFUSED_MARKER in result.stderr:
+            raise ClientError(_REFUSED_MESSAGE, result.returncode, refused=True)
         command = " ".join(path)
         if result.returncode == 2:
             hint = (
@@ -348,19 +348,19 @@ class ProtonClient:
     def apply_retroactively(self, live_id: str) -> None:
         """Start `filters apply` for one filter and return; nothing is polled. BR-21.
 
-        While Proton is busy `proton` keeps retrying for longer than the client
-        waits, so a start with no answer most likely means busy (Unit 8 BR-32).
+        Only Proton's refusal proves that nothing started; any other failure
+        says the outcome is unknown (Unit 8 BR-32).
         """
         try:
             self._run(_FILTERS + ("apply",), live_id)
         except ClientError as exc:
-            if exc.exit_code is not None or _NO_ANSWER not in str(exc):
+            if exc.refused:
                 raise
+            message = str(exc)
+            if exc.exit_code is None and _NO_ANSWER in message:
+                message = f"Proton gave no answer within {_TIMEOUT_SECONDS}s"
             raise ClientError(
-                f"Proton did not accept the run within {_TIMEOUT_SECONDS}s; it may "
-                "still be busy with an earlier action (for example a retroactive "
-                "run, which may take hours, depending on your mailbox size and "
-                "Proton's servers); try again later"
+                f"{message}; the run may or may not have started", exc.exit_code
             ) from None
 
 

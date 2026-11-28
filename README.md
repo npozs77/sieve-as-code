@@ -4,7 +4,7 @@ Proton Mail Sieve filters as code: plan before apply, backup before every write,
 
 ## Highlights
 
-- **Retroactive runs with a preview.** A built-in evaluator for a Sieve subset lists the existing messages a filter would change (sender, subject, location, action) before anything runs. Then a typed confirmation, a snapshot of the preview, and `retroactive-status` to watch Proton finish. A filter it cannot evaluate is reported as not previewable, never guessed.
+- **Retroactive runs with a preview.** A built-in evaluator for a Sieve subset lists the existing messages a filter would change (sender, subject, location, action) before anything runs. Then a typed confirmation, a snapshot of the preview, and `retroactive-status` to see which of those messages are still pending. A filter it cannot evaluate is reported as not previewable, never guessed.
 - **Terraform-style loop.** `plan` shows a unified diff of every script change, `apply --yes` writes only what differs, and a second `plan` is clean.
 - **Restore you can trust.** Verified, checksummed, owner-only snapshots before every write; `restore` takes its own snapshot first and checks live state against the backup afterwards.
 - **No wrong-account accidents.** Every account has a fingerprint; output and prompts name it, and a mismatch stops the command.

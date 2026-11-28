@@ -10,7 +10,7 @@
 | Audit log (the only log) | [Accounts](../user-guide.md#accounts); format in [architecture](../architecture.md#state-on-disk) |
 | Detecting drift (`plan` exit codes) | [Exit codes](../user-guide.md#exit-codes) |
 | Restoring filters | [Backup and restore](../user-guide.md#backup-and-restore) |
-| A retroactive run shows as busy | [While it runs](../user-guide.md#while-it-runs) |
+| A retroactive run is refused or not confirmed | [While it runs](../user-guide.md#while-it-runs) |
 | Switching the Proton account behind a profile | [Accounts](../user-guide.md#accounts) |
 | Error messages | [Troubleshooting](../user-guide.md#troubleshooting) |
 | A new `proton-cli` version | [Developer guide](../developer-guide.md#a-new-proton-cli-version) |
@@ -29,5 +29,5 @@
 | Version 0.1.0 and dated changelog | Done |
 | README ready to be the PyPI page | Done; confirm the rendering in the TestPyPI trial |
 | sdist contents decided | Done |
-| Busy-state refusal checked on a real account on the release code | Accepted gap (Gate 6); check at the next real retroactive run |
+| A second run during an active one, checked on a real account on the release code | Accepted gap (Gate 6); check at the next real retroactive run |
 | Release published and verified | To do |

@@ -10,7 +10,7 @@
 | `src/sieve_as_code/backup.py` | `checksum`, `create_exclusive`, `SNAPSHOT_NAME`, `SNAPSHOT_TIME`, `snapshot_candidates` made importable (Unit 5 behaviour unchanged) |
 | `src/sieve_as_code/apply.py` | `check_client` message made neutral (reads use it too) |
 | `tests/unit/test_sieve_eval.py` | 21 test functions (4 property-based) |
-| `tests/unit/test_retroactive.py` | 45 test functions (1 property-based) |
+| `tests/unit/test_retroactive.py` | 55 test functions (1 property-based) |
 | `tests/fake_proton.py` | `messages list` honours `--to` through `recipients` |
 | `README.md` | Status line |
 
@@ -53,7 +53,7 @@ No gaps.
 | BR-20 | `run`, `_save_snapshot` | `test_an_unwritable_snapshot_stops_before_anything_starts` |
 | BR-21 | `_save_snapshot` | `test_a_confirmed_run_snapshots_then_applies_once_and_audits` |
 | BR-22 | `run` | `test_a_confirmed_run_*`, `test_a_failing_apply_keeps_the_snapshot_and_is_audited` |
-| BR-23 | `_audit_run` | `test_a_confirmed_run_*`, `test_a_failing_audit_never_replaces_the_report` |
+| BR-23 | `_audit_run`, `_result` | `test_a_confirmed_run_*`, `test_a_failing_audit_never_replaces_the_report`, `test_the_last_attempt_carries_its_recorded_result` |
 | BR-24 | `_prune` | `test_snapshots_over_ten_days_old_are_pruned_and_audited`, `test_nothing_is_pruned_*`, `test_a_failed_removal_*`, `test_a_failing_prune_audit_is_reported` |
 | BR-25 | `RetroReport.ok` | `test_a_wrong_name_*`, `test_a_failing_apply_*`, `test_a_failing_audit_never_replaces_the_report`, `test_results_are_frozen` |
 | BR-26 | `_snapshot_path`, `_read_snapshot`, `status` | `test_status_takes_a_name_a_path_or_the_latest`, `test_status_without_snapshots_*`, `test_status_refuses_*`, `test_status_needs_an_enabled_previewable_filter` |
@@ -61,8 +61,8 @@ No gaps.
 | BR-28 | `audit_all`, `_row` | `test_audit_all_counts_each_enabled_filter_over_one_listing`, `test_audit_all_with_no_enabled_filter_*` |
 | BR-29 | all audit, snapshot and error paths | `test_no_private_text_reaches_the_audit_log_or_errors`, `test_a_confirmed_run_*` |
 | BR-30 | `_sieve_eval.py:_skip_spam_guard`, `commands` | `test_the_proton_spam_guard_is_ignored_in_every_layout`, `test_the_guard_never_changes_an_outcome` (PBT), `test_a_script_of_only_the_guard_compiles_to_nothing`, `test_other_forms_of_the_guard_stay_unsupported` |
-| BR-31 | `_retroactive.py:_busy`, `_pending`, `_is_recent`, `run`, `status` | `test_a_recent_run_with_pending_messages_makes_the_preview_busy`, `test_a_busy_run_is_refused_*`, `test_the_run_is_no_longer_busy_*`, `test_a_snapshot_over_a_day_old_never_blocks`, `test_a_snapshot_that_cannot_be_trusted_never_blocks`, `test_a_vanished_or_disabled_filter_never_blocks`, `test_status_says_a_recent_run_*` |
-| BR-32 | `_client.py:_run` | `test_another_action_in_progress_is_reported_plainly` |
+| BR-31 | `_retroactive.py:_last_attempt`, `_matching`, `_recorded_result`; `_audit.py:find_write` | `test_the_last_attempt_carries_its_recorded_result`, `test_a_last_attempt_never_blocks_*`, `test_a_result_the_audit_log_cannot_give_*`, `test_an_attempt_stays_listed_*`, `test_there_is_no_last_attempt_*`, `test_a_snapshot_that_cannot_be_trusted_*`, `test_a_vanished_disabled_or_unpreviewable_*` |
+| BR-32 | `_client.py:_run`, `apply_retroactively`; `_model.py:ClientError.refused` | `test_proton_refusing_another_action_*`, `test_any_other_failed_start_*` |
 
 ## Tests
 
@@ -77,3 +77,4 @@ No gaps.
 - Change (Gate 3 approved, RVQ-Q31): BR-30 makes Proton's generated spam guard a no-op in the preview, found on a real account where it made most web-UI-generated filters not previewable. Amends FR-RETRO.2; `retroactive-audit` there goes from 2 to 5 previewable filters of 11.
 - Change (Gate 3 approved, RVQ-Q34): the preview states whether an earlier run still seems to be in progress and a run is refused while one does (BR-31); an HTTP 409 reads plainly (BR-32). Found on a real account: a run over about 12,400 messages took a long time, and a second run got a raw 409 after `proton` had retried for a while. The live busy-state test then showed ready, BUSY with the pending count, and ready again after the run finished.
 - Found by the live busy-state test (RVQ-Q34, minor, inside this change): while Proton is busy `proton` keeps retrying for longer than the 30 s client timeout, so the timeout fired first and the 409 message never showed. A start with no answer now reads as likely busy (BR-32; `_client.py:apply_retroactively`; `test_a_start_with_no_answer_says_proton_may_be_busy`).
+- Change (Gate 3 approved, RVQ-Q37): replaces the RVQ-Q34 busy check above with recorded facts (BR-23, BR-31, BR-32). Found on a real account: the preview said ready during a run started elsewhere, then reported its own unconfirmed attempt as an earlier run.

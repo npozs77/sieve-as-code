@@ -360,7 +360,7 @@ def test_apply_retroactive_runs_after_the_exact_name_and_a_reason(
     prompts = typed("mine", "tidy up")
     code, out, _ = run("apply-retroactive", "mine")
     assert "Preview of `apply-retroactive mine`" in out and "Read-only" in out
-    assert "Proton status: ready" in out
+    assert "Proton can't tell us whether a run is active." in out
     assert code == 0 and "mine: 1 messages would change" in out
     assert "started:" in out and "move: Archive" in out
     assert "account work (fingerprint " in out
@@ -583,29 +583,19 @@ def test_apply_plan_names_what_happens_to_a_live_only_filter(
     assert writes(fake_proton) == []
 
 
-def test_a_busy_proton_stops_the_preview_before_any_prompt(
+def test_a_last_attempt_is_shown_and_never_stops_the_prompt(
     run: Any, env: AccountPaths, fake_proton: FakeProton, typed: Any
 ) -> None:  # BR-9, BR-31
     fake_proton.add_filter("mine", MOVE)
     message(fake_proton)
     typed("mine", "first run")
-    assert run("apply-retroactive", "mine")[0] == 0
-    prompts = typed()
+    out = run("apply-retroactive", "mine")[1]
+    assert "Proton can't tell us whether a run is active." in out
+    assert "Last attempt" not in out and "`retroactive-status`" in out
+    typed("mine", "second run")
     code, out, _ = run("apply-retroactive", "mine")
-    assert code == 1 and prompts == []
-    assert "Proton status: BUSY" in out and "1 messages pending" in out
-    assert "Retry later" in out and "Nothing was started." in out
-    assert "may take hours" in out and "remove that run's snapshot from" in out
-    assert "mine: 1 messages would change" in out
-    assert len([c for c in fake_proton.calls if c.verb == "apply"]) == 1
-
-
-def test_retroactive_status_says_a_recent_run_may_still_be_in_progress(
-    run: Any, env: AccountPaths, fake_proton: FakeProton, typed: Any
-) -> None:  # BR-31
-    fake_proton.add_filter("mine", MOVE)
-    message(fake_proton)
-    typed("mine", "r")
-    run("apply-retroactive", "mine")
-    code, out, _ = run("retroactive-status")
-    assert code == 0 and "may still be in progress" in out
+    assert code == 0
+    assert "Last attempt from this tool: 'mine', " in out
+    assert "UTC, accepted by Proton." in out and "1 of its messages still match" in out
+    assert "ready" not in out and "BUSY" not in out
+    assert len([c for c in fake_proton.calls if c.verb == "apply"]) == 2

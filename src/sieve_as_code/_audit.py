@@ -5,6 +5,7 @@ import os
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from sieve_as_code._model import SieveAsCodeError
 
@@ -49,3 +50,22 @@ def record_write(audit_log: Path, outcome: str, detail: Mapping[str, Scalar]) ->
 def record_check(audit_log: Path, outcome: str, detail: Mapping[str, Scalar]) -> None:
     """Append a `check` record (a read-only run or refusal). FR-PLAN.4."""
     _append(audit_log, "check", outcome, detail)
+
+
+def find_write(audit_log: Path, key: str, value: str) -> dict[str, Any] | None:
+    """The detail of the last readable `write` record whose `key` is `value`."""
+    try:
+        lines = audit_log.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    for line in reversed(lines):
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("kind") != "write":
+            continue
+        detail = record.get("detail")
+        if isinstance(detail, dict) and detail.get(key) == value:
+            return detail
+    return None

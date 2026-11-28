@@ -78,8 +78,9 @@ NAME
   │
   ▼
 [1] preview = retroactive_preview(NAME)       └─[error] error line, exit 1/2
-[2] print banner, preview, warnings           (declared_differs, approximate, reason, spam_excluded)
+[2] print banner, what the preview is, Proton status (ready / BUSY), preview, warnings
 [3] previewable and no entries → "nothing to do", exit 0
+[3b] busy → stop, exit 1, no prompt, nothing started   (Unit 8 BR-31)
 [4] prompt name, reason (stdin; EOF = "")
 [5] report = apply_retroactive(NAME, confirmed_name=…, reason=…)
 [6] refused → "not confirmed; nothing changed", exit 1
@@ -152,7 +153,7 @@ The documented surface (BR-1) and the `sieve-as-code` command. Operations will d
 | BR-6 | Unit | exit 0 / 1 / 2 / 130 per outcome; `error:` line on stderr, no traceback, no script text | `tests/unit/test_cli.py` |
 | BR-7 | Unit | `plan` drift → 1, clean → 0; backup differences, pending → 0; restore remaining diff → 1 | `tests/unit/test_cli.py` |
 | BR-8 | Unit | no `--yes` → plan printed, refusal, exit 1, fake unchanged; `--yes` writes; `--allow-delete` only on `apply` | `tests/unit/test_cli.py` |
-| BR-9 | Unit | exact name and reason run; wrong case → refused; EOF → refused; no entries → no prompt; prompt names account and fingerprint; no `--yes` option | `tests/unit/test_cli.py` |
+| BR-9 | Unit | exact name and reason run; wrong case → refused; EOF → refused; no entries → no prompt; prompt names account and fingerprint; no `--yes` option  ; busy preview → exit 1, no prompt, no second apply call; status hint | `tests/unit/test_cli.py` |
 | BR-10 | Unit | first line `account: work (fingerprint …)`; no marker → name alone; mismatch error has no banner | `tests/unit/test_cli.py` |
 | BR-11 | Unit | script text in `discover` and in the plans of `plan`, `apply`, `restore`, `backup-diff` (diff labels); never in the audit log | `tests/unit/test_cli.py` |
 | BR-12, BR-13 | Unit | discover text equals import's file text; renames listed; import refused → `changed` names, exit 1; `--sieve` imports; `NAME` plus `--sieve` → 2 | `tests/unit/test_cli.py` |

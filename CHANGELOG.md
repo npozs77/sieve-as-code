@@ -15,8 +15,8 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - `backup [--keep-days N] [--keep-last N]`: snapshot the live filters on demand; writes nothing when live state equals the latest snapshot. Optional pruning by newest N and/or age, from the flags or `SIEVE_AS_CODE_KEEP_LAST` and `SIEVE_AS_CODE_KEEP_DAYS`; the newest snapshot is never removed.
 - `backup-diff A B`: the plan-style difference between two snapshots.
 - `restore [BACKUP] [--yes]`: returns live filters to a snapshot (default: latest). Takes a snapshot of the current state first and aborts if that fails, deletes filters created after the backup, re-reads live state and succeeds only when it equals the backup.
-- `apply-retroactive NAME`: runs one filter on existing mail. Prints a read-only preview first (count and, per message, date, sender, subject, location and action; Spam excluded), then requires the typed filter name and a reason. A confirmed run saves its preview as a snapshot (10-day retention) and is audit-logged with name and reason.
-- `retroactive-status [SNAPSHOT]`: done, pending and unexpected messages against a run's snapshot.
+- `apply-retroactive NAME`: runs one filter on existing mail. Prints a read-only preview first (count and, per message, date, sender, subject, location and action; Spam excluded), with a line saying whether Proton seems free. It stops with exit 1 and no prompt while an earlier run (newest snapshot under 24 hours old, messages still pending) seems to be in progress; otherwise it requires the typed filter name and a reason. A confirmed run saves its preview as a snapshot (10-day retention) and is audit-logged with name and reason. Proton's HTTP 409 (another action in progress) is reported as a plain "try again later".
+- `retroactive-status [SNAPSHOT]`: done, pending and unexpected messages against a run's snapshot, with a note when a recent run may still be in progress.
 - `retroactive-audit`: per enabled filter, how many existing messages a run would change, with notes for approximate and not-previewable filters.
 - Every command takes `--account NAME` and prints the account and its fingerprint first. Exit codes: 0 success, 1 refused, failed or a diff remains, 2 usage or validation error, 130 interrupted.
 
@@ -48,7 +48,7 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 
 ### Testing
 
-- 676 unit tests (including property-based tests) at 100% line coverage; `proton-cli` is faked only at its subprocess boundary.
+- 687 unit tests (including property-based tests) at 100% line coverage; `proton-cli` is faked only at its subprocess boundary.
 - Opt-in live smoke suite (`make live`, needs `SIEVE_AS_CODE_LIVE_TEST=1` and `SIEVE_AS_CODE_ACCOUNT`) using only throwaway filters named `sieve-as-code-test-*`, and opt-in two-account isolation tests (`make integration`).
 
 ### Known limitations

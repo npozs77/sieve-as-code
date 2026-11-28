@@ -18,6 +18,13 @@ TESTED_MINIMUM = (4, 3, 0)  # NFR-REL.3
 _TIMEOUT_SECONDS = 30
 _MESSAGES_TIMEOUT_SECONDS = 120
 _STDERR_LIMIT = 200
+_NO_ANSWER = "gave no answer within"
+_BUSY_MARKER = "Another action is currently in progress"  # Unit 8 BR-32
+_BUSY_MESSAGE = (
+    "Proton is still processing an earlier action on this mailbox (for example a "
+    "retroactive run, which may take hours, depending on your mailbox size and "
+    "Proton's servers); try again later"
+)
 _SETTINGS = ("mail", "settings")
 _FILTERS = _SETTINGS + ("filters",)
 
@@ -132,7 +139,7 @@ def _spawn(
             "proton binary"
         ) from None
     except subprocess.TimeoutExpired:
-        raise ClientError(f"`{argv[0]}` gave no answer within {timeout}s") from None
+        raise ClientError(f"`{argv[0]}` {_NO_ANSWER} {timeout}s") from None
     except OSError as exc:
         raise ClientError(f"cannot run `{argv[0]}`: {exc.strerror or exc}") from None
 
@@ -211,6 +218,8 @@ class ProtonClient:
         result = _spawn([*argv, *path, *args], stdin, timeout)
         if result.returncode == 0:
             return result.stdout
+        if _BUSY_MARKER in result.stderr:
+            raise ClientError(_BUSY_MESSAGE, result.returncode)
         command = " ".join(path)
         if result.returncode == 2:
             hint = (
@@ -337,8 +346,22 @@ class ProtonClient:
         )
 
     def apply_retroactively(self, live_id: str) -> None:
-        """Start `filters apply` for one filter and return; nothing is polled. BR-21."""
-        self._run(_FILTERS + ("apply",), live_id)
+        """Start `filters apply` for one filter and return; nothing is polled. BR-21.
+
+        While Proton is busy `proton` keeps retrying for longer than the client
+        waits, so a start with no answer most likely means busy (Unit 8 BR-32).
+        """
+        try:
+            self._run(_FILTERS + ("apply",), live_id)
+        except ClientError as exc:
+            if exc.exit_code is not None or _NO_ANSWER not in str(exc):
+                raise
+            raise ClientError(
+                f"Proton did not accept the run within {_TIMEOUT_SECONDS}s; it may "
+                "still be busy with an earlier action (for example a retroactive "
+                "run, which may take hours, depending on your mailbox size and "
+                "Proton's servers); try again later"
+            ) from None
 
 
 def connect(paths: AccountPaths) -> ProtonClient:

@@ -241,13 +241,33 @@ def _ask(prompt: str) -> str:
         return ""
 
 
+def _status_line(preview: RetroPreview, snapshots: Path) -> str:
+    """BR-9: whether Proton seems free for a run; BR-31 is a good signal, not proof."""
+    if not preview.busy:
+        return "Proton status: ready, no earlier run in progress that I can see."
+    return (
+        f"Proton status: BUSY. {preview.busy} Proton refuses a second run until it "
+        "finishes, and that may take hours, depending on your mailbox size and "
+        "Proton's servers. Retry later (see `retroactive-status`). If you are sure "
+        f"no run is active, remove that run's snapshot from {snapshots} and retry. "
+        "Nothing was started."
+    )
+
+
 def _apply_retroactive(args: argparse.Namespace) -> int:
     """BR-9: preview, typed confirmation, run."""
     preview = api.retroactive_preview(args.name, account=args.account)
-    _show(args, _preview_lines(preview))
+    intro = (
+        f"Preview of `apply-retroactive {args.name}`: the existing messages this "
+        "filter would change. Read-only; nothing runs until you confirm."
+    )
+    snapshots = account_paths(resolve_account(args.account)).retroactive_dir
+    _show(args, [intro, _status_line(preview, snapshots), *_preview_lines(preview)])
     if preview.previewable and not preview.entries:
         print("nothing to do")
         return 0
+    if preview.busy:
+        return 1
     who = _identity(args.account)
     print(f"This cannot be cancelled once started (account {who}).")
     typed = _ask(f"Type the filter name {args.name!r} to run it: ")
@@ -269,6 +289,10 @@ def _retroactive_status(args: argparse.Namespace) -> int:
     ]
     if status.script_changed:
         lines.append("note: the filter script changed since the run")
+    if status.in_progress:
+        lines.append(
+            "note: this run may still be in progress; Proton works in the background"
+        )
     lines += [
         f"  pending {e.message_id}  {e.date}  {e.sender}  {e.subject}"
         for e in status.pending

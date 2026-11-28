@@ -43,7 +43,7 @@ No gaps.
 | BR-6 | `cli.py:main` | `test_plain_errors_name_the_problem_and_exit_one`, `test_validation_errors_exit_two`, `test_interrupt_exits_130_*`, `test_apply_failure_names_*` |
 | BR-7 | `_plan`, `_backup_diff`, `_retroactive_*`, `_restore_lines` | `test_plan_with_drift_exits_one_*`, `test_plan_exits_zero_when_clean`, `test_backup_diff_with_differences_exits_zero`, `test_retroactive_status_and_audit_*`, `test_restore_that_leaves_a_diff_prints_it`, `test_renderers_show_every_part_of_a_result` |
 | BR-8 | `_apply`, `_restore`, `_apply_lines` | `test_apply_without_yes_*`, `test_apply_with_yes_*`, `test_allow_delete_exists_on_apply_only`, `test_restore_without_yes_*` |
-| BR-9 | `_apply_retroactive`, `_ask`, `_retro_lines` | `test_apply_retroactive_runs_after_*`, `test_apply_retroactive_refuses_*`, `test_apply_retroactive_treats_end_of_input_*`, `test_apply_retroactive_with_nothing_to_do_*`, `test_apply_retroactive_of_an_unpreviewable_filter_*`, `test_apply_retroactive_has_no_yes_option`, `test_apply_retroactive_reports_a_failed_start` |
+| BR-9 | `_apply_retroactive`, `_status_line`, `_ask`, `_retro_lines` | `test_apply_retroactive_runs_after_*`, `test_apply_retroactive_refuses_*`, `test_apply_retroactive_treats_end_of_input_*`, `test_apply_retroactive_with_nothing_to_do_*`, `test_apply_retroactive_of_an_unpreviewable_filter_*`, `test_apply_retroactive_has_no_yes_option`, `test_apply_retroactive_reports_a_failed_start`, `test_a_busy_proton_stops_the_preview_before_any_prompt`, `test_retroactive_status_says_a_recent_run_may_still_be_in_progress` |
 | BR-10 | `_identity`, `_show` | `test_output_starts_with_the_account_and_its_fingerprint`, `test_account_line_has_no_fingerprint_*` |
 | BR-11 | `_script_lines`, `_*_lines` | `test_plan_with_drift_*`, `test_plan_shows_a_unified_diff_*`, `test_restore_plan_diffs_*`, `test_apply_plan_shows_the_diff_*`, `test_backup_diff_labels_*`, `test_discover_prints_scripts_*` |
 | BR-12 | `_discover` | `test_discover_prints_scripts_in_import_format_and_writes_nothing` |
@@ -57,7 +57,7 @@ No gaps.
 
 ## Tests
 
-- 676 unit tests passing on Python 3.12, 3.13 and 3.14; line coverage 100%; ruff, black, mypy (strict) and vulture clean; `uv build` works. `tests/live` collects and skips (6 skipped) without `SIEVE_AS_CODE_LIVE_TEST=1`.
+- 687 unit tests passing on Python 3.12, 3.13 and 3.14; line coverage 100%; ruff, black, mypy (strict) and vulture clean; `uv build` works. `tests/live` collects and skips (6 skipped) without `SIEVE_AS_CODE_LIVE_TEST=1`.
 - Build and test: `uv sync && make quality`; live suite: `SIEVE_AS_CODE_LIVE_TEST=1 SIEVE_AS_CODE_ACCOUNT=<profile> make live`.
 
 ## Implementation notes
@@ -67,3 +67,4 @@ No gaps.
 - `import --sieve` on a new account prints `account: NAME` without a fingerprint (BR-10).
 - Change (Gate 3 approved, RVQ-Q32): `plan` exits 1 on drift and the plans of `plan`, `apply`, `restore` and `backup-diff` show script text (BR-7, BR-11 amended); the audit log still never holds scripts.
 - Defect (RVQ-Q33): the plans of `apply` and `restore` now name what happens to a live-only filter (`disable:`, `delete:`; BR-8). Tests: `test_restore_plan_names_every_deletion_even_a_disabled_filter`, `test_apply_plan_names_what_happens_to_a_live_only_filter`. Approved with Gate 6.
+- Change (RVQ-Q34): `apply-retroactive` prints what the preview is and `Proton status:` before the preview, and stops with exit 1 and no prompt when busy (BR-9); `retroactive-status` notes a run that may still be in progress.

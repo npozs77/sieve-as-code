@@ -46,6 +46,7 @@ _SYSTEM_FOLDERS = {
 }
 _SYSTEM_TARGETS = {"inbox": "0", "archive": "6", "trash": "3", "spam": "4"}
 _RETENTION = timedelta(days=10)
+_BUSY_WINDOW = timedelta(hours=24)  # BR-31
 _COMMAND = "apply-retroactive"
 _FORMAT = 1
 _KEYS = {
@@ -83,6 +84,7 @@ class RetroPreview:
     entries: tuple[Entry, ...]
     spam_excluded: int
     declared_differs: bool
+    busy: str | None = None  # BR-31: an earlier run still seems to be in progress
 
 
 @dataclass(frozen=True)
@@ -121,6 +123,7 @@ class RetroStatus:
     pending: tuple[Entry, ...]
     unexpected: tuple[Unexpected, ...]
     script_changed: bool
+    in_progress: bool = False  # BR-31
 
 
 @dataclass(frozen=True)
@@ -328,7 +331,9 @@ def _preview(
     check_client(paths, client)
     live = _live_filter(client, name)
     differs = _declared_differs(paths, live)
-    return _build(_read_mail(client), live, differs), live
+    mail = _read_mail(client)
+    shown = _build(mail, live, differs)
+    return replace(shown, busy=_busy(paths, client, mail)), live
 
 
 def preview(paths: AccountPaths, client: ProtonClient, name: str) -> RetroPreview:
@@ -411,6 +416,9 @@ def run(
     shown, live = _preview(paths, client, name)
     if shown.previewable and not shown.entries:
         return RetroReport(shown)
+    if shown.busy:  # BR-31
+        record_check(paths.audit_log, "busy", {"command": _COMMAND, "name": name})
+        return RetroReport(shown, refused=True)
     if confirmed_name != name or not reason.strip():
         record_check(paths.audit_log, "refused", {"command": _COMMAND, "name": name})
         return RetroReport(shown, refused=True)
@@ -486,6 +494,50 @@ def _read_snapshot(
     return _Stored(path, texts[0], texts[1], frozenset(ids))
 
 
+def _started(path: Path) -> datetime | None:
+    """BR-31: the start time in a snapshot's file name, if it has one."""
+    try:
+        return datetime.strptime(path.name, SNAPSHOT_TIME).replace(tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def _is_recent(path: Path) -> bool:
+    """BR-31: started within the last 24 hours."""
+    started = _started(path)
+    return started is not None and datetime.now(UTC) - started <= _BUSY_WINDOW
+
+
+def _pending(client: ProtonClient, stored: _Stored, mail: _Mail) -> int | None:
+    """BR-31: how many of a snapshot's messages the live filter would still change."""
+    found = next((f for f in discover(client).filters if f.name == stored.filter), None)
+    if found is None or not found.enabled:
+        return None
+    current = _build(mail, found, False)
+    if not current.previewable:
+        return None
+    return sum(e.message_id in stored.messages for e in current.entries)
+
+
+def _busy(paths: AccountPaths, client: ProtonClient, mail: _Mail) -> str | None:
+    """BR-31: the earlier run that still seems to be in progress, if any."""
+    try:
+        newest = _snapshot_path(None, paths.retroactive_dir)
+        if not _is_recent(newest):
+            return None
+        stored = _read_snapshot(newest, paths, client.fingerprint)
+        count = _pending(client, stored, mail)
+    except BackupError:
+        return None
+    started = _started(newest)
+    if not count or started is None:
+        return None
+    return (
+        f"An earlier run ({stored.filter!r}, started {started:%Y-%m-%d %H:%M} UTC) "
+        f"still has {count} messages pending."
+    )
+
+
 def status(
     paths: AccountPaths, client: ProtonClient, ref: str | Path | None = None
 ) -> RetroStatus:
@@ -515,6 +567,7 @@ def status(
         pending,
         unexpected,
         changed != stored.script_sha256,
+        _is_recent(stored.path) and bool(pending),  # BR-31
     )
 
 

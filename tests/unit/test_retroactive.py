@@ -879,3 +879,126 @@ def test_no_private_text_reaches_the_audit_log_or_errors(
     with pytest.raises(ValidationError) as raised:
         status(work_account, client)
     assert "secret" not in str(raised.value)
+
+
+# BR-31, BR-32: an earlier run still in progress
+
+BUSY_STDERR = (
+    "! Proton is still finishing an earlier action on this mailbox; "
+    "trying again in 1s.\n"
+    "Error: [HTTP 409] 409: Another action is currently in progress. Try again later."
+)
+
+
+def test_a_recent_run_with_pending_messages_makes_the_preview_busy(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-31
+    started(fake_proton, work_account, client)
+    shown = preview(work_account, client, "News")
+    assert shown.busy is not None
+    assert "'News'" in shown.busy and "3 messages pending" in shown.busy
+
+
+def test_a_busy_run_is_refused_without_a_snapshot_a_call_or_a_start(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-31
+    started(fake_proton, work_account, client)
+    again = run(work_account, client, "News", "News", "second try")
+    assert again.refused and not again.started and not again.ok
+    assert again.preview.busy is not None and again.snapshot is None
+    assert len(calls(fake_proton, "apply")) == 1 and len(snapshots(work_account)) == 1
+    assert audit_lines(work_account)[-1]["outcome"] == "busy"
+    assert audit_lines(work_account)[-1]["detail"] == {
+        "command": "apply-retroactive",
+        "name": "News",
+    }
+
+
+def test_the_run_is_no_longer_busy_once_its_messages_are_done(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-31
+    started(fake_proton, work_account, client)
+    for mid in ("m1", "m2", "m3"):
+        moved_to_news(fake_proton, mid)
+    assert preview(work_account, client, "News").busy is None
+    assert not status(work_account, client).in_progress
+
+
+def test_a_snapshot_over_a_day_old_never_blocks(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-31
+    started(fake_proton, work_account, client)
+    [path] = snapshots(work_account)
+    old = datetime.now(UTC) - timedelta(hours=30)
+    path.rename(path.with_name(old.strftime(SNAPSHOT_TIME)))
+    assert preview(work_account, client, "News").busy is None
+    assert not status(work_account, client).in_progress
+    assert run(work_account, client, "News", "News", "later").started
+
+
+def test_a_snapshot_that_cannot_be_trusted_never_blocks(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-31
+    assert preview_of_nothing(fake_proton, work_account, client) is None
+    started(fake_proton, work_account, client)
+    [path] = snapshots(work_account)
+    path.write_text("not a snapshot")
+    assert preview(work_account, client, "News").busy is None
+    wrong_name = path.with_name("recent-but-oddly-named.json")
+    path.write_text("{}")
+    path.rename(wrong_name)
+    assert preview(work_account, client, "News").busy is None
+
+
+def preview_of_nothing(
+    fake: FakeProton, paths: AccountPaths, client: ProtonClient
+) -> str | None:
+    """A preview with no retroactive snapshot at all."""
+    fake.add_filter("Lone", NEWS)
+    return preview(paths, client, "Lone").busy
+
+
+def test_a_vanished_or_disabled_filter_never_blocks(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-31
+    started(fake_proton, work_account, client)
+    fake_proton.add_filter("Other", NEWS)
+    fake_proton.filters[0]["sieve"] = "if size :over 1M { stop; }"  # not previewable
+    assert preview(work_account, client, "Other").busy is None
+    fake_proton.filters[0]["sieve"] = NEWS
+    fake_proton.filters[0]["status"] = 0  # News disabled
+    assert preview(work_account, client, "Other").busy is None
+    fake_proton.filters.pop(0)  # News gone
+    assert preview(work_account, client, "Other").busy is None
+
+
+def test_status_says_a_recent_run_may_still_be_in_progress(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-31
+    started(fake_proton, work_account, client)
+    assert status(work_account, client).in_progress
+
+
+def test_another_action_in_progress_is_reported_plainly(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-32
+    fake_proton.failures["mail settings filters apply"] = (1, BUSY_STDERR)
+    report = started(fake_proton, work_account, client)
+    assert report.failed is not None and not report.ok
+    assert "earlier action on this mailbox" in report.failed
+    assert "try again later" in report.failed and "HTTP 409" not in report.failed
+    with pytest.raises(ClientError, match="try again later") as raised:
+        client.apply_retroactively("f1")
+    assert raised.value.exit_code == 1
+
+
+def test_a_start_with_no_answer_says_proton_may_be_busy(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-32
+    fake_proton.hangs.add("mail settings filters apply")
+    report = started(fake_proton, work_account, client)
+    assert report.failed is not None and not report.ok
+    assert "may still be busy" in report.failed and "try again later" in report.failed
+    fake_proton.hangs.add("mail settings filters list")
+    with pytest.raises(ClientError, match="gave no answer within"):
+        client.list_filters()  # other commands keep the plain timeout message

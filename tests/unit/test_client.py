@@ -137,7 +137,8 @@ def test_each_method_makes_exactly_one_call(
     for method in every_method(client):
         before = len(fake_proton.calls)
         method()
-        assert len(fake_proton.calls) == before + 1
+        expected = 3 if method == client.list_messages else 1  # BR-20
+        assert len(fake_proton.calls) == before + expected
 
 
 def test_a_failed_write_is_not_retried(
@@ -549,21 +550,71 @@ def test_parent_is_passed_only_when_given(
 # BR-20, BR-21
 def test_messages_ask_for_every_folder_and_filter_by_recipient_only_when_given(
     client: ProtonClient, fake_proton: FakeProton
-) -> None:
+) -> None:  # BR-20
     fake_proton.messages.append({"id": "m1", "labels": ["0"]})
     assert client.list_messages() == [{"id": "m1", "labels": ["0"]}]
+    plain = [call.argv[6:] for call in fake_proton.calls[-3:]]
     client.list_messages(to="me@example.org")
-    plain, filtered = fake_proton.calls[-2:]
-    assert plain.argv[6:] == [
-        "mail",
-        "messages",
-        "list",
-        "--folder",
-        "all",
-        "--limit",
-        "0",
+    filtered = [call.argv[6:] for call in fake_proton.calls[-3:]]
+    assert plain == [
+        ["mail", "messages", "list", "--folder", folder, "--limit", "0"]
+        for folder in ("all", "spam", "trash")
     ]
-    assert filtered.argv[-2:] == ["--to", "me@example.org"]
+    assert filtered == [argv + ["--to", "me@example.org"] for argv in plain]
+
+
+@pytest.mark.parametrize("almost_all_mail", [True, False])
+@pytest.mark.parametrize("to", [None, "me@example.org"])
+def test_messages_hold_spam_and_trash_once_whatever_the_setting(
+    client: ProtonClient,
+    fake_proton: FakeProton,
+    almost_all_mail: bool,
+    to: str | None,
+) -> None:  # BR-20, RVQ-Q41
+    fake_proton.almost_all_mail = almost_all_mail
+    for mid, label in (("in", "0"), ("junk", "4"), ("bin", "3")):
+        fake_proton.messages.append({"id": mid, "labels": ["5", label]})
+        fake_proton.recipients[mid] = ["me@example.org"]
+    ids = [row["id"] for row in client.list_messages(to=to)]
+    assert sorted(ids) == ["bin", "in", "junk"]
+
+
+def test_a_message_listed_twice_keeps_its_first_copy(
+    client: ProtonClient, fake_proton: FakeProton
+) -> None:  # BR-20
+    fake_proton.messages.append({"id": "m1", "labels": ["4"], "unread": 1})
+    fake_proton.messages.append({"id": "m1", "labels": ["3"], "unread": 0})
+    assert client.list_messages() == [{"id": "m1", "labels": ["4"], "unread": 1}]
+
+
+@pytest.mark.parametrize("row", [{}, {"id": ""}, {"id": 7}])
+def test_a_message_without_an_id_is_refused(
+    client: ProtonClient, fake_proton: FakeProton, row: dict[str, object]
+) -> None:  # BR-20
+    fake_proton.messages.append(row)
+    with pytest.raises(ClientError, match="unexpected proton output"):
+        client.list_messages()
+
+
+@pytest.mark.parametrize("folder", ["all", "spam", "trash"])
+def test_one_failing_folder_fails_the_whole_listing_without_a_retry(
+    client: ProtonClient,
+    fake_proton: FakeProton,
+    monkeypatch: pytest.MonkeyPatch,
+    folder: str,
+) -> None:  # BR-5, BR-20
+    asked: list[str] = []
+
+    def fail_one(argv: list[str], **options: object) -> object:
+        asked.append(argv[argv.index("--folder") + 1])
+        if asked[-1] == folder:
+            return subprocess.CompletedProcess(argv, 5, "", "Error: no answer")
+        return fake_proton.run(argv)
+
+    monkeypatch.setattr(subprocess, "run", fail_one)
+    with pytest.raises(ClientError, match="exit 5"):
+        client.list_messages()
+    assert asked[-1] == folder and asked.count(folder) == 1
 
 
 def test_apply_retroactively_is_one_call(

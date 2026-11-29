@@ -64,3 +64,4 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - No automatic rollback; `restore` is the way back.
 - The preview models one filter in isolation (as `filters apply NAME` runs it) and not the combined effect of all filters on a new message; `:list`, other header names, other flags and custom comparators make a filter not previewable.
 - Retroactive runs cannot be cancelled once started.
+- A preview of a filter with a `to` test relies on Proton's recipient search, which can lag behind recent moves and then list too few messages.

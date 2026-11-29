@@ -153,7 +153,7 @@ The subprocess boundary is faked once, in `tests/conftest.py` (`fake_proton`, pa
 | BR-2, BR-10 | Unit | a failing create: the message holds the first stderr line capped at 200 characters, never stdin; a longer line is cut | `tests/unit/test_client.py` |
 | BR-3 | Unit | no recorded call over a full method sweep contains `--dry-run` | `tests/unit/test_client.py` |
 | BR-4 | Unit | every read method and `connect` records only verbs `list`, `get`, `--version` | `tests/unit/test_client.py` |
-| BR-5 | Unit | each method makes exactly one call; a failure is not repeated | `tests/unit/test_client.py` |
+| BR-5 | Unit | each method makes exactly one call, `list_messages` three; a failure is not repeated | `tests/unit/test_client.py` |
 | BR-6 | Unit | `connect` call order; on a fingerprint mismatch no further call is made | `tests/unit/test_client.py` |
 | BR-7 | Unit | exit 2 → error naming `account login` and the profile | `tests/unit/test_client.py` |
 | BR-8 | PBT | for any `(maj, min, patch)`: warning iff below `(4, 3, 0)` | `tests/unit/test_client.py` |
@@ -168,7 +168,7 @@ The subprocess boundary is faked once, in `tests/conftest.py` (`fake_proton`, pa
 | BR-17 | Unit | delete argv has `--yes` before the id; update and delete work for a dash-leading id (RVQ-Q40) | `tests/unit/test_client.py` |
 | BR-18 | Unit | reorder is one call with ids in order; empty → `ValueError` | `tests/unit/test_client.py` |
 | BR-19 | Unit | `path` falls back to `name`; `--parent` only with a parent id; label and folder creates mirror each other | `tests/unit/test_client.py` |
-| BR-20, BR-21 | Unit | `--to` only when given; apply is one call | `tests/unit/test_client.py` |
+| BR-20, BR-21 | Unit | three folders in order, `--to` on each only when given, merge by id keeping the first copy, one failing folder fails the call, a row without an id is refused; apply is one call | `tests/unit/test_client.py` |
 | Fake | Unit | the fake's reorder keeps unnamed filters after the named ones, in prior order, and a reorder to the current order is rejected; create/delete/enable/disable change what `list` returns | `tests/unit/test_fake_proton.py` |
 
 Test-design lenses (per rule group):

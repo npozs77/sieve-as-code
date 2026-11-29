@@ -205,7 +205,7 @@ To run it, type the filter name and a reason. The reason is saved in the audit l
 | Address parts | `:all`, `:localpart`, `:domain` (`address` only) |
 | Proton's spam guard | The generated block at the start of a script is ignored |
 
-Limits: `to` tests cannot use `:matches` or an address part, and a filter can use at most 10 different `to` values. They are answered by Proton's own recipient search, so such previews are marked **approximate**. Each `fileinto` target must exist.
+Limits: `to` tests cannot use `:matches` or an address part, and a filter can use at most 10 different `to` values. They are answered by Proton's own recipient search, so such previews are marked **approximate**. That search can lag behind recent moves: right after mail has moved, such a preview may list too few messages, so wait a few minutes before relying on it. Each `fileinto` target must exist.
 
 Anything else, including `keep`, makes the filter **not previewable**, with the reason shown. The tool never guesses. You can still run such a filter, but you get no preview and no snapshot. Status lists the run with its progress unknown.
 

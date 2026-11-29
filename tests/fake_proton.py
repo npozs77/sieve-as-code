@@ -44,6 +44,7 @@ class FakeProton:
     outputs: dict[str, str] = field(default_factory=dict)
     hangs: set[str] = field(default_factory=set)
     calls: list[Call] = field(default_factory=list)
+    almost_all_mail: bool = False  # on: `--folder all` leaves Spam and Trash out
     id_prefix: str = "f"  # "-f" gives ids that start with a dash
     _counter: int = 0
 
@@ -141,8 +142,8 @@ class FakeProton:
         self, args: list[str], stdin: str | None
     ) -> tuple[int, Any, str]:
         """`recipients` maps a message id to its addresses; `--to` searches them."""
-        assert args[:4] == ["--folder", "all", "--limit", "0"]
-        rows = self.messages
+        assert args[0] == "--folder" and args[2:4] == ["--limit", "0"]
+        rows = self._in_folder(args[1])
         if args[4:5] == ["--to"]:
             key = args[5].casefold()
             rows = [
@@ -151,6 +152,16 @@ class FakeProton:
                 if any(key in a.casefold() for a in self.recipients.get(row["id"], []))
             ]
         return self._listing("messages", rows)
+
+    def _in_folder(self, folder: str) -> list[dict[str, Any]]:
+        """Spam is label 4, Trash label 3."""
+        hidden = {"4", "3"}
+        if folder == "all":
+            if not self.almost_all_mail:
+                return self.messages
+            return [r for r in self.messages if not hidden & set(r.get("labels", []))]
+        wanted = {"spam": "4", "trash": "3"}[folder]
+        return [r for r in self.messages if wanted in r.get("labels", [])]
 
     def _listing(self, key: str, rows: list[dict[str, Any]]) -> tuple[int, Any, str]:
         return 0, {key: rows, "count": len(rows)}, ""

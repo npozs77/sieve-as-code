@@ -19,6 +19,7 @@ _TIMEOUT_SECONDS = 30
 _MESSAGES_TIMEOUT_SECONDS = 120
 _STDERR_LIMIT = 200
 _SETTINGS = ("mail", "settings")
+_MESSAGE_FOLDERS = ("all", "spam", "trash")  # BR-20
 _FILTERS = _SETTINGS + ("filters",)
 
 _HINTS = {
@@ -99,6 +100,14 @@ def _target(row: Mapping[str, Any]) -> MailTarget:
     return MailTarget(
         _text(row, "id"), name, path if isinstance(path, str) and path else name
     )
+
+
+def _message_rows(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """BR-20: a message listing; every row needs the id it is merged by."""
+    rows = _rows(payload, "messages")
+    for row in rows:
+        _text(row, "id")
+    return [dict(row) for row in rows]
 
 
 def _created_id(payload: Mapping[str, Any]) -> str:
@@ -327,15 +336,13 @@ class ProtonClient:
     def list_messages(self, to: str | None = None) -> list[dict[str, Any]]:
         """Messages in every folder, optionally only those to an address. BR-20."""
         recipient = [] if to is None else ["--to", to]
-        return self._read(
-            ("mail", "messages", "list"),
-            lambda p: [dict(row) for row in _rows(p, "messages")],
-            "--folder",
-            "all",
-            "--limit",
-            "0",
-            *recipient,
-        )
+        merged: dict[str, dict[str, Any]] = {}
+        # RVQ-Q41: with `almost-all-mail` on, `all` leaves out Spam and Trash.
+        for folder in _MESSAGE_FOLDERS:
+            args = ("--folder", folder, "--limit", "0", *recipient)
+            for row in self._read(("mail", "messages", "list"), _message_rows, *args):
+                merged.setdefault(row["id"], row)
+        return list(merged.values())
 
     def apply_retroactively(self, live_id: str) -> None:
         """Start `filters apply` for one filter and return; nothing is polled. BR-21."""

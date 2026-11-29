@@ -372,3 +372,13 @@ Found in a live test on a test account. Proton's ids are random and can start wi
 [Suggested]: A
 [Justification]: The ids are valid and Proton chooses them, so B would leave filters the tool itself created unmanageable. A needs no special case.
 [Answer]: A — a gap (the product missed what FR-APPLY already says), fixed in Unit 2; user: "fix it".
+
+### Q41. Defect: with almost-all-mail on, Spam and Trash dropped out of the message listing
+Found in a live test on a test account with `proton-cli` 5.6.0: with the account's `almost-all-mail` setting on, `messages list --folder all` leaves Spam and Trash out (5.0.0 and later, per its release notes). The preview and audit then miss Trash messages, which FR-RETRO.1 covers, `retroactive-status` reports messages now in Trash or Spam as gone, and the spam count reads 0. Recipient searches (`--to`) behave the same. How is the whole mailbox read?
+- A) Always list `all`, `spam` and `trash` and merge by id, for plain listings and recipient searches
+- B) Read the setting and add the two folders only when it is on
+- C) Ask the user to turn the setting off
+
+[Suggested]: A
+[Justification]: A needs no setting read and no version switch. With the setting off the extra rows are duplicates, which merging removes. B depends on a read that `proton-cli` 4.3.0 does not offer as a command; C changes what the user sees in Proton. Limits: the three reads are not one snapshot, and Proton's recipient search was seen to lag a move (current again 2 minutes later in one test), so a preview right after mail moves may list too little.
+[Answer]: A — the user asked for the fix and approved the change (Gate 3).

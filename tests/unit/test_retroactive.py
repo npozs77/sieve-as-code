@@ -223,6 +223,27 @@ def test_spam_is_excluded_and_counted_trash_is_not(
 
 
 @pytest.mark.parametrize(
+    "script",
+    [NEWS, 'if address :is "to" "me@example.org" { fileinto "News"; }'],
+)
+def test_almost_all_mail_does_not_change_the_preview(
+    fake_proton: FakeProton,
+    client: ProtonClient,
+    work_account: AccountPaths,
+    script: str,
+) -> None:  # BR-4, BR-10; RVQ-Q41
+    fake_proton.almost_all_mail = True
+    fake_proton.add_filter("News", script)
+    mail(fake_proton, "spam", labels=["5", "4"])
+    mail(fake_proton, "trash", labels=["5", "3"])
+    for mid in ("spam", "trash"):
+        fake_proton.recipients[mid] = ["me@example.org"]
+    shown = preview(work_account, client, "News")
+    assert [e.message_id for e in shown.entries] == ["trash"]
+    assert shown.spam_excluded == 1
+
+
+@pytest.mark.parametrize(
     ("labels", "location"),
     [
         (["5", "0"], "Inbox"),
@@ -342,7 +363,7 @@ def test_recipient_tests_search_once_per_key_and_are_approximate(
     assert [e.message_id for e in shown.entries] == ["hit"]
     assert shown.approximate
     searches = [c for c in fake_proton.calls if "--to" in c.argv]
-    assert len(searches) == 1
+    assert len(searches) == 3  # one search: three folders (Unit 2 BR-20)
 
 
 def test_eleven_recipient_keys_are_not_previewable(
@@ -720,6 +741,18 @@ def test_status_reports_done_pending_and_gone(
     assert not result.script_changed and not result.expiry_unchecked
 
 
+def test_status_sees_a_move_to_trash_as_done_with_almost_all_mail_on(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-27; RVQ-Q41
+    fake_proton.almost_all_mail = True
+    fake_proton.add_filter("Bin", 'if true { fileinto "trash"; }')
+    row = mail(fake_proton, "m1")
+    run(work_account, client, "Bin", "Bin", "tidy up")
+    row["labels"] = ["5", "3"]
+    result = one(work_account, client)
+    assert (result.done, result.gone, result.pending) == (1, (), ())
+
+
 def test_status_keeps_tracking_the_saved_actions_after_a_script_change(
     fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
 ) -> None:
@@ -964,7 +997,7 @@ def test_audit_all_counts_each_enabled_filter_over_one_listing(
     )
     assert rows["Team"].changes == 1 and rows["Team"].note is not None
     plain = [c for c in fake_proton.calls if c.path[-2:] == ("messages", "list")]
-    assert len([c for c in plain if "--to" not in c.argv]) == 1
+    assert len([c for c in plain if "--to" not in c.argv]) == 3  # one read
     [line] = audit_lines(work_account)
     assert (line["kind"], line["outcome"]) == ("check", "audited")
     assert line["detail"] == {"filters": 3, "not_previewable": 1, "approximate": 1}

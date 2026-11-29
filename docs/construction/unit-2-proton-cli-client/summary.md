@@ -64,3 +64,4 @@ No gaps.
 - Folder and label listings pass `--limit 0` like filter listings (BR-13); `proton`'s help confirms both flags.
 - `tests/__init__.py` and `pythonpath = ["."]` let tests import `tests.fake_proton`.
 - RVQ-Q40: `update_filter` and `delete_filter` pass flags before the id; the fake treats a dash-leading id as `proton` does (`test_a_dash_leading_id_can_be_updated_and_deleted`, `test_flags_after_a_dash_leading_id_are_rejected`).
+- RVQ-Q41 (change, Gate 3 approved): `list_messages` merges `all`, `spam` and `trash` (BR-5, BR-20; `_client.py:_message_rows`; `test_messages_*`, `test_a_message_*`, `test_one_failing_folder_*`).

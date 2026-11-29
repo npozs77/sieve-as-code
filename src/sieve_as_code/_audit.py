@@ -21,7 +21,8 @@ def _append(
     for key, value in detail.items():
         if not isinstance(key, str) or not isinstance(value, str | int | None):
             raise ValueError(f"audit detail {key!r} must be a str, int, bool or None")
-    timestamp = datetime.now(UTC).isoformat(timespec="milliseconds")
+    # RVQ-Q42: runs are ordered against snapshot times, which have microseconds.
+    timestamp = datetime.now(UTC).isoformat(timespec="microseconds")
     record = {
         "ts": timestamp.replace("+00:00", "Z"),
         "kind": kind,

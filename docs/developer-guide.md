@@ -57,7 +57,7 @@ One account:
 SIEVE_AS_CODE_LIVE_TEST=1 SIEVE_AS_CODE_ACCOUNT=<profile> make live
 ```
 
-It creates filters named `sieve-as-code-test-*`, some enabled, and deletes filters with that prefix after each test. Tests that act on the whole account are skipped if it has other filters.
+It creates filters named `sieve-as-code-test-*`, disabled except where one test enables its filter, and deletes filters with that prefix after each test. One test also lists the account's messages (read-only). On a free plan, which allows one active filter and refuses any create while one is active, the account must have no other active filter. Tests that act on the whole account are skipped if it has other filters.
 
 Two accounts:
 

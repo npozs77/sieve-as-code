@@ -1,8 +1,10 @@
 """Unit 9 BR-6 to BR-15: the command line."""
 
+import itertools
 import json
 import subprocess
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta, tzinfo
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
@@ -464,6 +466,32 @@ def test_retroactive_status_and_audit_print_and_exit_zero(
     assert "1 older runs not shown" in run("retroactive-status", "mine")[1]
     code, out, _ = run("retroactive-audit")
     assert code == 0 and "mine: 2" in out and "big: not previewable" in out
+
+
+def test_runs_within_one_millisecond_are_listed_oldest_first(
+    run: Any, fake_proton: FakeProton, typed: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:  # BR-20, RVQ-Q42
+    start = datetime.now(UTC).replace(microsecond=100)
+    ticks = itertools.count()
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> "Clock":
+            moment = start + timedelta(microseconds=next(ticks))
+            return cls.fromisoformat(moment.isoformat())
+
+    monkeypatch.setattr("sieve_as_code._audit.datetime", Clock)
+    monkeypatch.setattr("sieve_as_code._retroactive.datetime", Clock)
+    fake_proton.add_filter("mine", MOVE)
+    fake_proton.add_filter("big", "if size :over 1M { keep; }")
+    message(fake_proton)
+    typed("mine", "r")
+    run("apply-retroactive", "mine")
+    typed("big", "needed")
+    run("apply-retroactive", "big")
+    out = run("retroactive-status")[1]
+    first, second = [x for x in out.splitlines() if x[:2] in ("1 ", "2 ")]
+    assert "mine" in first and "big" in second
 
 
 @pytest.mark.parametrize(

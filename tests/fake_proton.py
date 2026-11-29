@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 _PREFIX = ["--profile", "work", "--no-input", "--output", "json"]
+INVALID_SIEVE = "frobnicate;"  # a script the fake refuses, as Proton does
+_INVALID = "Error: [HTTP 400] 2001: Invalid filter representation."
 
 
 @dataclass(frozen=True)
@@ -202,6 +204,8 @@ class FakeProton:
         self, args: list[str], stdin: str | None
     ) -> tuple[int, Any, str]:
         assert args[2:4] == ["--sieve", "-"] and stdin is not None
+        if stdin.strip() == INVALID_SIEVE:
+            return 1, None, _INVALID
         live_id = self.add_filter(args[1], stdin, 0 if "--disabled" in args else 1)
         return (
             0,
@@ -219,6 +223,8 @@ class FakeProton:
         if entry is None:
             return 3, None, "no such filter"
         assert flags == ["--sieve", "-"] and stdin is not None
+        if stdin.strip() == INVALID_SIEVE:
+            return 1, None, _INVALID
         entry["sieve"] = stdin
         return 0, {"action": "updated"}, ""
 
@@ -247,6 +253,9 @@ class FakeProton:
     def _filters_reorder(
         self, args: list[str], stdin: str | None
     ) -> tuple[int, Any, str]:
+        for ref in args:
+            if self._find(ref) is None:
+                return 3, None, f'Error: No filter matching "{ref}".'
         named = [e for ref in args if (e := self._find(ref)) is not None]
         reordered = named + [e for e in self.filters if e not in named]
         if reordered == self.filters:  # as proton-cli 4.3.0 does

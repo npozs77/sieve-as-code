@@ -4,7 +4,7 @@ import pytest
 
 from sieve_as_code._client import ProtonClient
 from sieve_as_code._model import ClientError
-from tests.fake_proton import FakeProton
+from tests.fake_proton import INVALID_SIEVE, FakeProton
 
 
 def test_reorder_puts_named_filters_first_and_keeps_the_rest_in_order(
@@ -22,6 +22,27 @@ def test_reorder_to_the_current_order_is_rejected(fake_proton: FakeProton) -> No
     with pytest.raises(ClientError, match="already in that order"):
         ProtonClient("proton", "work").reorder_filters(["f1", "f2"])
     assert fake_proton.names() == ["a", "b", "c"]
+
+
+def test_reorder_naming_an_unknown_filter_is_exit_3(fake_proton: FakeProton) -> None:
+    for name in "ab":
+        fake_proton.add_filter(name)
+    with pytest.raises(ClientError) as raised:
+        ProtonClient("proton", "work").reorder_filters(["f2", "nope"])
+    assert raised.value.exit_code == 3 and fake_proton.names() == ["a", "b"]
+
+
+def test_an_invalid_script_changes_nothing(fake_proton: FakeProton) -> None:
+    client = ProtonClient("proton", "work")
+    live_id = client.create_filter("n", "keep;")
+    for call in (
+        lambda: client.create_filter("bad", INVALID_SIEVE),
+        lambda: client.update_filter(live_id, INVALID_SIEVE),
+    ):
+        with pytest.raises(ClientError, match="Invalid filter representation"):
+            call()
+    assert fake_proton.names() == ["n"]
+    assert client.get_filter(live_id).raw_sieve == "keep;"
 
 
 def test_changes_are_visible_to_the_next_list(fake_proton: FakeProton) -> None:

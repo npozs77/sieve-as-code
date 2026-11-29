@@ -315,6 +315,7 @@ Versions follow semantic versioning. Until 1.0 the API and command options may s
 | `filters directory ... not found` | Run `import` first, and check the account name |
 | `'sequence' is missing filter` / `lists unknown filter` | Make `order.yaml` match your filter files |
 | `needs require "..."` | Add the `require` line to that script |
+| `Proton will not have another filter running` | Your plan's active-filter limit is reached. The new filter can exist anyway, turned off: check with `plan` before trying again |
 | `checksum mismatch` | The snapshot was changed or damaged; use another one |
 | A retroactive run `failed` | The message is the one from `proton`. See [Checking progress](#checking-progress) before trying again |
 | `proton ... is older than the tested` | A warning only; upgrading `proton-cli` is recommended |

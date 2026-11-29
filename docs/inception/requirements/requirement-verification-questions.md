@@ -382,3 +382,12 @@ Found in a live test on a test account with `proton-cli` 5.6.0: with the account
 [Suggested]: A
 [Justification]: A needs no setting read and no version switch. With the setting off the extra rows are duplicates, which merging removes. B depends on a read that `proton-cli` 4.3.0 does not offer as a command; C changes what the user sees in Proton. Limits: the three reads are not one snapshot, and Proton's recipient search was seen to lag a move (current again 2 minutes later in one test), so a preview right after mail moves may list too little.
 [Answer]: A — the user asked for the fix and approved the change (Gate 3).
+
+### Q42. Defect: two runs could be listed in the wrong order
+`retroactive-status` lists a previewed run by its snapshot time, which keeps microseconds, and an unpreviewed run by its audit-log time, which was cut to milliseconds. An unpreviewed run starting within a millisecond after a previewed one could be listed before it, against Unit 9 BR-20 (oldest first). It showed as a test that failed now and then. How is this fixed?
+- A) Audit times keep microseconds
+- B) Cut snapshot times to milliseconds when ordering, and choose a rule for ties
+
+[Suggested]: A
+[Justification]: A compares both times as recorded and needs no tie rule. Unit 1 BR-9 asks for ISO 8601, which allows it, and older log lines still read.
+[Answer]: A — a gap, fixed in Unit 1; user: "fix what we can and obvious".

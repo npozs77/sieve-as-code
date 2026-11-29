@@ -363,3 +363,12 @@ With several runs saved, listing all of them buries the current ones; a run of a
 [Suggested]: A
 [Justification]: Runs older than a day are rarely checked. The audit log is the only record of an unpreviewed run. Preview coverage (Q38) keeps no 24-hour limit, or a run unfinished after a day would stop counting.
 [Answer]: A — the user asked for the filter, the 24-hour list and the choice, and approved the change (Gate 3).
+
+### Q40. Defect: a filter id starting with a dash could not be updated or deleted
+Found in a live test on a test account. Proton's ids are random and can start with `-`; `proton` then reads that id and everything after it as arguments. The client put `--sieve -` and `--yes` after the id, so for such a filter a content change in `apply`, and a delete in `restore` or `apply --allow-delete`, failed without changing it. How is this fixed?
+- A) Pass flags before the id: `update --sieve - ID`, `delete --yes ID`
+- B) Reject ids that start with `-`
+
+[Suggested]: A
+[Justification]: The ids are valid and Proton chooses them, so B would leave filters the tool itself created unmanageable. A needs no special case.
+[Answer]: A — a gap (the product missed what FR-APPLY already says), fixed in Unit 2; user: "fix it".

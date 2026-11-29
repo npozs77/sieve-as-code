@@ -91,7 +91,7 @@ def test_script_travels_on_stdin_only(script: str, new_script: str) -> None:
         "-",
     ]
     assert update.stdin == new_script
-    assert update.argv[1:] == PREFIX[1:] + [*FILTERS, "update", "f1", "--sieve", "-"]
+    assert update.argv[1:] == PREFIX[1:] + [*FILTERS, "update", "--sieve", "-", "f1"]
 
 
 def test_failure_message_never_holds_the_script(
@@ -487,7 +487,7 @@ def test_delete_always_confirms_and_enable_disable_mirror(
     client.enable_filter("f1")
     assert fake_proton.filters[0]["status"] == 1
     client.delete_filter("f1")
-    assert fake_proton.calls[-1].argv[-2:] == ["f1", "--yes"]
+    assert fake_proton.calls[-1].argv[-2:] == ["--yes", "f1"]
     assert fake_proton.filters == []
 
 
@@ -584,3 +584,15 @@ def test_unrunnable_binary_is_a_client_error(
     monkeypatch.setattr(subprocess, "run", refuse)
     with pytest.raises(ClientError, match="cannot run `proton`: Permission denied"):
         connect(work_account)
+
+
+def test_a_dash_leading_id_can_be_updated_and_deleted(
+    fake_proton: FakeProton,
+) -> None:  # RVQ-Q40
+    fake_proton.id_prefix = "-f"
+    client = plain_client(fake_proton)
+    live_id = client.create_filter("n", "keep;")
+    client.update_filter(live_id, "stop;")
+    assert client.get_filter(live_id).raw_sieve == "stop;"
+    client.delete_filter(live_id)
+    assert fake_proton.names() == []

@@ -63,3 +63,4 @@ No gaps.
 - A probe that times out is a `ClientError`, not a warning: a hung binary is not an unreadable version (BR-8 applies to exit codes and output).
 - Folder and label listings pass `--limit 0` like filter listings (BR-13); `proton`'s help confirms both flags.
 - `tests/__init__.py` and `pythonpath = ["."]` let tests import `tests.fake_proton`.
+- RVQ-Q40: `update_filter` and `delete_filter` pass flags before the id; the fake treats a dash-leading id as `proton` does (`test_a_dash_leading_id_can_be_updated_and_deleted`, `test_flags_after_a_dash_leading_id_are_rejected`).

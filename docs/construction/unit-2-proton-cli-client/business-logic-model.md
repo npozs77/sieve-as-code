@@ -165,7 +165,7 @@ The subprocess boundary is faked once, in `tests/conftest.py` (`fake_proton`, pa
 | BR-12 | Unit | missing binary names the variable; timeout names the seconds | `tests/unit/test_client.py` |
 | BR-14, BR-15 | Unit | `status` 0 → disabled, 1 → enabled; order preserved; sieve verbatim | `tests/unit/test_client.py` |
 | BR-16 | Unit | create returns `ids[0]`; `--disabled` only when `enabled=False`; empty ids → error | `tests/unit/test_client.py` |
-| BR-17 | Unit | delete argv ends with `--yes` | `tests/unit/test_client.py` |
+| BR-17 | Unit | delete argv has `--yes` before the id; update and delete work for a dash-leading id (RVQ-Q40) | `tests/unit/test_client.py` |
 | BR-18 | Unit | reorder is one call with ids in order; empty → `ValueError` | `tests/unit/test_client.py` |
 | BR-19 | Unit | `path` falls back to `name`; `--parent` only with a parent id; label and folder creates mirror each other | `tests/unit/test_client.py` |
 | BR-20, BR-21 | Unit | `--to` only when given; apply is one call | `tests/unit/test_client.py` |

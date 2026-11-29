@@ -44,12 +44,13 @@ class FakeProton:
     outputs: dict[str, str] = field(default_factory=dict)
     hangs: set[str] = field(default_factory=set)
     calls: list[Call] = field(default_factory=list)
+    id_prefix: str = "f"  # "-f" gives ids that start with a dash
     _counter: int = 0
 
     def add_filter(self, name: str, sieve: str = "keep;", status: int = 1) -> str:
         """Seed a live filter at the end of the order; returns its id."""
         self._counter += 1
-        live_id = f"f{self._counter}"
+        live_id = f"{self.id_prefix}{self._counter}"
         self.filters.append(
             {"id": live_id, "name": name, "status": status, "sieve": sieve}
         )
@@ -170,6 +171,22 @@ class FakeProton:
         entry = self._find(args[0])
         return (0, entry, "") if entry else (3, None, "no such filter")
 
+    def _parse(self, args: list[str]) -> tuple[list[str], list[str]]:
+        """Split into flags and refs, as `proton` does around a dash-leading id."""
+        flags: list[str] = []
+        refs: list[str] = []
+        rest = iter(args)
+        for arg in rest:
+            if arg.startswith("-") and self._find(arg):
+                return flags, [*refs, arg, *rest]
+            if arg == "--sieve":
+                flags += [arg, next(rest)]
+            elif arg.startswith("--"):
+                flags.append(arg)
+            else:
+                refs.append(arg)
+        return flags, refs
+
     def _filters_create(
         self, args: list[str], stdin: str | None
     ) -> tuple[int, Any, str]:
@@ -184,22 +201,29 @@ class FakeProton:
     def _filters_update(
         self, args: list[str], stdin: str | None
     ) -> tuple[int, Any, str]:
-        entry = self._find(args[0])
+        flags, refs = self._parse(args)
+        if len(refs) != 1:
+            return 1, None, "Error: `proton mail settings filters update` takes REF"
+        entry = self._find(refs[0])
         if entry is None:
             return 3, None, "no such filter"
-        assert args[1:] == ["--sieve", "-"] and stdin is not None
+        assert flags == ["--sieve", "-"] and stdin is not None
         entry["sieve"] = stdin
         return 0, {"action": "updated"}, ""
 
     def _filters_delete(
         self, args: list[str], stdin: str | None
     ) -> tuple[int, Any, str]:
-        entry = self._find(args[0])
-        if entry is None:
-            return 3, None, "no such filter"
-        if "--yes" not in args:
+        flags, refs = self._parse(args)
+        found = [self._find(ref) for ref in refs]
+        for ref, entry in zip(refs, found, strict=True):
+            if entry is None:
+                return 3, None, f'Error: No filter matching "{ref}".'
+        if "--yes" not in flags:
             return 1, None, "confirmation needed"
-        self.filters.remove(entry)
+        for entry in found:
+            if entry is not None:
+                self.filters.remove(entry)
         return 0, {"action": "deleted"}, ""
 
     def _set_status(self, args: list[str], status: int) -> tuple[int, Any, str]:

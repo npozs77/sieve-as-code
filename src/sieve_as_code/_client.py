@@ -276,11 +276,12 @@ class ProtonClient:
 
     def update_filter(self, live_id: str, raw_sieve: str) -> None:
         """Replace a filter's script; it goes via stdin. BR-2."""
-        self._run(_FILTERS + ("update",), live_id, "--sieve", "-", stdin=raw_sieve)
+        # RVQ-Q40: an id may start with "-", so flags go before it.
+        self._run(_FILTERS + ("update",), "--sieve", "-", live_id, stdin=raw_sieve)
 
     def delete_filter(self, live_id: str) -> None:
         """Delete a filter; the caller owns the confirmation. BR-17."""
-        self._run(_FILTERS + ("delete",), live_id, "--yes")
+        self._run(_FILTERS + ("delete",), "--yes", live_id)  # RVQ-Q40
 
     def enable_filter(self, live_id: str) -> None:
         """Enable a filter."""

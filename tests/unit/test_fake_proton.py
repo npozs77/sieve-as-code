@@ -43,3 +43,20 @@ def test_filters_are_found_by_name_or_id(fake_proton: FakeProton) -> None:
     live_id = fake_proton.add_filter("Receipts", "stop;")
     client = ProtonClient("proton", "work")
     assert client.get_filter("Receipts") == client.get_filter(live_id)
+
+
+@pytest.mark.parametrize(
+    ("args", "code"),
+    [(["update", "-f1", "--sieve", "-"], 1), (["delete", "-f1", "--yes"], 3)],
+)
+def test_flags_after_a_dash_leading_id_are_rejected(
+    fake_proton: FakeProton, args: list[str], code: int
+) -> None:
+    fake_proton.id_prefix = "-f"
+    fake_proton.add_filter("n")
+    with pytest.raises(ClientError) as raised:
+        ProtonClient("proton", "work")._run(
+            ("mail", "settings", "filters", args[0]), *args[1:], stdin="stop;"
+        )
+    assert raised.value.exit_code == code
+    assert fake_proton.names() == ["n"]

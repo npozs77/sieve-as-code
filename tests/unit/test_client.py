@@ -36,7 +36,7 @@ def every_method(client: ProtonClient) -> list[Callable[[], object]]:
         lambda: client.update_filter("f1", "stop;"),
         lambda: client.enable_filter("f1"),
         lambda: client.disable_filter("f1"),
-        lambda: client.reorder_filters(["f1"]),
+        lambda: client.reorder_filters(["f2"]),  # moves the one just created
         client.list_folders,
         client.list_labels,
         lambda: client.create_label("L"),

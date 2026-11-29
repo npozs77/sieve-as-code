@@ -213,7 +213,10 @@ class FakeProton:
         self, args: list[str], stdin: str | None
     ) -> tuple[int, Any, str]:
         named = [e for ref in args if (e := self._find(ref)) is not None]
-        self.filters[:] = named + [e for e in self.filters if e not in named]
+        reordered = named + [e for e in self.filters if e not in named]
+        if reordered == self.filters:  # as proton-cli 4.3.0 does
+            return 1, None, "Error: The filters are already in that order."
+        self.filters[:] = reordered
         return 0, {"action": "reordered"}, ""
 
     def _create_target(

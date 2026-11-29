@@ -71,6 +71,16 @@ def test_apply_then_restore_round_trip(clean_account: Live) -> None:
     assert live_names(clean_account) == []
 
 
+def test_apply_adds_at_the_end_then_in_the_middle(clean_account: Live) -> None:
+    first, second, third, middle = (scratch(s) for s in ("m", "z", "b", "q"))
+    clean_account.client.create_filter(first, KEEP)
+    for names in ((first, second, third), (first, middle, second, third)):
+        declare(clean_account, **dict.fromkeys(names, KEEP))
+        assert cli.main(["apply", "--yes"]) == 0
+        assert live_names(clean_account) == list(names)
+        assert cli.main(["plan"]) == 0
+
+
 def test_invalid_script_is_rejected_and_leaves_no_filter(clean_account: Live) -> None:
     declare(clean_account, **{scratch("bad"): "frobnicate;"})
     assert cli.main(["apply", "--yes"]) == 1

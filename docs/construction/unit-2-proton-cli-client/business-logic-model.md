@@ -169,7 +169,7 @@ The subprocess boundary is faked once, in `tests/conftest.py` (`fake_proton`, pa
 | BR-18 | Unit | reorder is one call with ids in order; empty → `ValueError` | `tests/unit/test_client.py` |
 | BR-19 | Unit | `path` falls back to `name`; `--parent` only with a parent id; label and folder creates mirror each other | `tests/unit/test_client.py` |
 | BR-20, BR-21 | Unit | `--to` only when given; apply is one call | `tests/unit/test_client.py` |
-| Fake | Unit | the fake's reorder keeps unnamed filters after the named ones, in prior order; create/delete/enable/disable change what `list` returns | `tests/unit/test_fake_proton.py` |
+| Fake | Unit | the fake's reorder keeps unnamed filters after the named ones, in prior order, and a reorder to the current order is rejected; create/delete/enable/disable change what `list` returns | `tests/unit/test_fake_proton.py` |
 
 Test-design lenses (per rule group):
 

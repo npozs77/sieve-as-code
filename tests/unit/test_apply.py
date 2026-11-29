@@ -124,6 +124,18 @@ def test_unconfirmed_apply_is_refused_with_the_plan(
     assert line["detail"] == {"command": "apply", "actions": 2}
 
 
+def test_filters_added_at_the_end_are_created_in_order_without_a_reorder(
+    work_account: AccountPaths, client: ProtonClient, fake_proton: FakeProton
+) -> None:  # BR-6; Unit 4 BR-9
+    fake_proton.add_filter("m")
+    declare(work_account, *((n, "keep;", True) for n in ("m", "z", "b")))
+    report = apply_plan(work_account, client, True, False)
+    assert report.ok and kinds(report) == ["create", "create"]
+    assert write_calls(fake_proton) == ["filters create", "filters create"]
+    assert fake_proton.names() == ["m", "z", "b"]
+    assert apply_plan(work_account, client, True, False).plan.outcome == "clean"
+
+
 def test_snapshot_is_taken_before_the_first_write(
     work_account: AccountPaths, client: ProtonClient, fake_proton: FakeProton
 ) -> None:  # BR-5

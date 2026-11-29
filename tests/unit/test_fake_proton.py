@@ -16,6 +16,14 @@ def test_reorder_puts_named_filters_first_and_keeps_the_rest_in_order(
     assert fake_proton.names() == ["c", "a", "b", "d"]
 
 
+def test_reorder_to_the_current_order_is_rejected(fake_proton: FakeProton) -> None:
+    for name in "abc":
+        fake_proton.add_filter(name)
+    with pytest.raises(ClientError, match="already in that order"):
+        ProtonClient("proton", "work").reorder_filters(["f1", "f2"])
+    assert fake_proton.names() == ["a", "b", "c"]
+
+
 def test_changes_are_visible_to_the_next_list(fake_proton: FakeProton) -> None:
     client = ProtonClient("proton", "work")
     live_id = client.create_filter("n", "keep;")

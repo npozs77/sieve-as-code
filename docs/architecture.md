@@ -44,7 +44,7 @@ All code is in `src/sieve_as_code/`. Modules are functions plus frozen dataclass
 | `_restore.py` | Plans from a snapshot, writes, then verifies |
 | `_backup.py` | Writes, reads, compares and prunes snapshots |
 | `_importer.py` | Writes live filters or `.sieve` files into declared files |
-| `_retroactive.py` | Preview, confirmed run, last attempt, status, audit report |
+| `_retroactive.py` | Preview, confirmed run, coverage by earlier runs, status, audit report |
 | `_sieve_eval.py` | Parses and evaluates the previewable Sieve subset; no input or output |
 | `_settings.py` | Environment variables and per-account paths |
 | `_audit.py` | Appends audit lines |
@@ -108,7 +108,8 @@ flowchart TD
 
 - The command line previews, asks, then calls the run function, which **builds the preview again**. The saved snapshot therefore reflects the mailbox at run time, which can differ slightly from what was on screen.
 - Recipient tests use Proton's recipient search, because the message listing has no `to` field. Those previews are marked approximate.
-- Proton cannot report whether a run is active, so the tool gives no verdict and never blocks on one. It shows what is recorded: the newest snapshot whose messages still match, and that attempt's result from the audit log. Proton decides whether it accepts a run.
+- Runs may overlap. Proton cannot report whether a run is active, so the tool gives no verdict and never blocks on one.
+- A snapshot saves each message's planned actions. Status compares them with the mailbox, and a preview leaves out the actions that accepted runs of the same filter still have pending. That changes only what is shown: `filters apply` always runs the whole filter.
 
 ## State on disk
 
@@ -117,7 +118,7 @@ flowchart TD
 | Filters and order | `<filters root>/<account>/filters/*.yaml`, `order.yaml` | YAML |
 | Account marker | `<filters root>/<account>/account.id` | fingerprint text |
 | Filter snapshots | `<state root>/<account>/backups/<UTC time>.json` | `format`, `created`, `account`, `fingerprint`, `filters`, `renames`, `checksum` |
-| Run snapshots | `<state root>/<account>/retroactive/<UTC time>.json` | `format`, `created`, `account`, `fingerprint`, `filter`, `script_sha256`, `messages` (IDs), `checksum` |
+| Run snapshots | `<state root>/<account>/retroactive/<UTC time>.json` | `format`, `created`, `account`, `fingerprint`, `filter`, `script_sha256`, `messages` (ID to planned actions), `checksum` |
 | Audit log | `<state root>/<account>/audit.log` | one JSON object per line: `ts`, `kind`, `outcome`, `detail` |
 
 Snapshots are created exclusively with owner-only permissions, never over an existing file, and are verified by format version, checksum and account on reading. The checksum detects damage and accidental edits; it is not a signature. Filter snapshots are not encrypted and contain full scripts. Declared files are each replaced atomically, but an import of several files is not one transaction.

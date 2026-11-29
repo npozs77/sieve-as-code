@@ -23,6 +23,7 @@ from sieve_as_code._model import (
 )
 from sieve_as_code._retroactive import (
     RetroReport,
+    RetroStatus,
     audit_all,
     preview,
     run,
@@ -372,7 +373,7 @@ def test_flags_and_expire_actions(
     entries = {e.message_id: e for e in preview(work_account, client, "F").entries}
     assert set(entries) == {"fresh", "read"}
     assert entries["fresh"].actions == ("read", "star", "expire 30 day")
-    assert entries["read"].actions == ("read", "star", "expire 30 day")
+    assert entries["read"].actions == ("star", "expire 30 day")
 
 
 def test_expire_alone_never_counts_a_message(
@@ -544,7 +545,8 @@ def test_a_confirmed_run_snapshots_then_applies_once_and_audits(
         "messages",
         "checksum",
     }
-    assert document["messages"] == ["m1", "m2", "m3"] and document["filter"] == "News"
+    assert document["messages"] == {m: ["move: News"] for m in ("m1", "m2", "m3")}
+    assert document["format"] == 2 and document["filter"] == "News"
     assert document["fingerprint"] == client.fingerprint
     assert document["checksum"] == checksum(document)
     text = path.read_text()
@@ -696,64 +698,188 @@ def moved_to_news(fake: FakeProton, mid: str) -> None:
     row["labels"] = ["5", "F1"]
 
 
-def test_status_reports_done_pending_and_unexpected(
+def one(paths: AccountPaths, client: ProtonClient, ref: Any = None) -> RetroStatus:
+    [result] = status(paths, client, ref).runs
+    return result
+
+
+def test_status_reports_done_pending_and_gone(
     fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
 ) -> None:
     report = started(fake_proton, work_account, client)
     moved_to_news(fake_proton, "m1")
     fake_proton.messages[:] = [m for m in fake_proton.messages if m["id"] != "m3"]
-    mail(fake_proton, "m4")
-    result = status(work_account, client)
+    mail(fake_proton, "m4")  # new mail belongs to no run
+    result = one(work_account, client)
     assert result.snapshot == report.snapshot and result.filter == "News"
-    assert result.done == 1
-    assert [e.message_id for e in result.pending] == ["m2"]
-    assert [(u.message_id, u.reason) for u in result.unexpected] == [
-        ("m3", "gone"),
-        ("m4", "new"),
+    assert (result.done, result.gone, result.unchecked) == (1, ("m3",), ())
+    assert [(e.message_id, e.actions) for e in result.pending] == [
+        ("m2", ("move: News",))
     ]
-    assert not result.script_changed
+    assert result.result == "accepted" and result.started is not None
+    assert not result.script_changed and not result.expiry_unchecked
 
 
-def test_status_after_completion_and_after_a_script_change(
+def test_status_keeps_tracking_the_saved_actions_after_a_script_change(
     fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
 ) -> None:
     started(fake_proton, work_account, client)
+    fake_proton.filters[0]["sieve"] = NEWS + "\n\n"
+    assert not one(work_account, client).script_changed
+    for change in ("size :over 1M;", 'require "fileinto"; fileinto "Receipts";'):
+        fake_proton.filters[0]["sieve"] = change
+        result = one(work_account, client)
+        assert result.script_changed and len(result.pending) == 3
+    fake_proton.filters[0]["status"] = 0
+    assert len(one(work_account, client).pending) == 3
+    fake_proton.filters.clear()
     for mid in ("m1", "m2", "m3"):
         moved_to_news(fake_proton, mid)
-    done = status(work_account, client)
-    assert (done.done, done.pending, done.unexpected) == (3, (), ())
-    fake_proton.filters[0]["sieve"] = NEWS + "\n\n"
-    assert not status(work_account, client).script_changed
-    fake_proton.filters[0]["sieve"] = NEWS + 'fileinto "Receipts";'
-    assert status(work_account, client).script_changed
+    result = one(work_account, client)
+    assert result.script_changed and (result.done, result.pending) == (3, ())
 
 
-def test_status_takes_a_name_a_path_or_the_latest(
+def test_status_says_what_it_cannot_check(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:
+    fake_proton.add_filter("F", NEWS + 'require "vnd.proton.expire"; expire "day" "9";')
+    mail(fake_proton, "m1")
+    run(work_account, client, "F", "F", "r")
+    pending = one(work_account, client).pending
+    assert pending[0].actions == ("move: News", "expire 9 day")
+    fake_proton.folders.clear()  # the target is gone: nothing can be compared
+    result = one(work_account, client)
+    assert (result.unchecked, result.pending, result.done) == (("m1",), (), 0)
+    assert result.expiry_unchecked
+
+
+def test_every_planned_action_is_compared_with_the_mailbox(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:
+    script = (
+        'require ["fileinto", "imap4flags"];\n'
+        'fileinto "spam"; fileinto "Receipts"; addflag ["\\\\Seen", "\\\\Flagged"];'
+    )
+    fake_proton.add_filter("F", script)
+    mail(fake_proton, "m1")
+    run(work_account, client, "F", "F", "r")
+    assert one(work_account, client).pending[0].actions == (
+        "move: Spam",
+        "label: Receipts",
+        "read",
+        "star",
+    )
+    fake_proton.messages[0].update(unread=0, labels=["4", "L1", "10"])
+    assert one(work_account, client).done == 1
+    fake_proton.labels.clear()
+    assert one(work_account, client).unchecked == ("m1",)
+
+
+def test_status_lists_every_run_and_names_what_it_cannot_track(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:
+    first = started(fake_proton, work_account, client)
+    second = run(work_account, client, "News", "News", "again")
+    old = work_account.retroactive_dir / snapshot_name(timedelta(hours=1))
+    old.write_text('{"format": 1}')
+    report = status(work_account, client)
+    assert [r.snapshot for r in report.runs] == [first.snapshot, second.snapshot]
+    [skipped] = report.skipped
+    assert skipped.snapshot == old and "not trackable" in skipped.reason
+
+
+def test_status_takes_a_name_or_a_path(
     fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
 ) -> None:
     report = started(fake_proton, work_account, client)
-    assert report.snapshot is not None
-    assert status(work_account, client, report.snapshot).snapshot == report.snapshot
-    assert (
-        status(work_account, client, report.snapshot.name).snapshot == report.snapshot
-    )
-    stem = report.snapshot.stem
-    assert status(work_account, client, stem).snapshot == report.snapshot
-    later = work_account.retroactive_dir / "99990101T000000000000Z.json"
-    later.write_text(report.snapshot.read_text())
-    assert status(work_account, client).snapshot == later
+    path = report.snapshot
+    assert path is not None
+    run(work_account, client, "News", "News", "again")
+    for ref in (path, path.name, path.stem):
+        assert one(work_account, client, ref).snapshot == path
+    odd = work_account.retroactive_dir / "copy.json"
+    odd.write_text(path.read_text())
+    assert one(work_account, client, odd).started is None
 
 
-def test_status_without_snapshots_is_a_backup_error(
+def test_status_with_no_runs_is_empty_and_reads_no_mail(
     fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
-) -> None:
-    with pytest.raises(BackupError, match="no retroactive snapshots"):
-        status(work_account, client)
-    work_account.retroactive_dir.mkdir(parents=True)
-    with pytest.raises(BackupError, match="no retroactive snapshots"):
-        status(work_account, client)
-    with pytest.raises(BackupError, match="no retroactive snapshot ghost"):
-        status(work_account, client, "ghost")
+) -> None:  # BR-26
+    report = status(work_account, client)
+    assert (report.runs, report.unpreviewed, report.skipped, report.older) == (
+        (),
+        (),
+        (),
+        0,
+    )
+    assert not [c for c in fake_proton.calls if c.path[-2:] == ("messages", "list")]
+    with pytest.raises(BackupError, match="no retroactive snapshot ghost.json"):
+        status(work_account, client, "ghost.json")
+
+
+def test_status_lists_only_the_last_24_hours_but_opens_any_snapshot(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-26
+    started(fake_proton, work_account, client)
+    [path] = snapshots(work_account)
+    old = path.with_name(snapshot_name(timedelta(hours=25)))
+    path.rename(old)
+    (old.parent / "20200101T000000000000Z.json").write_text("junk")
+    report = status(work_account, client)
+    assert (report.runs, report.skipped, report.older) == ((), (), 1)
+    assert one(work_account, client, old.name).snapshot == old
+    assert one(work_account, client, old.stem).snapshot == old
+    recent = old.with_name(snapshot_name(timedelta(hours=23)))
+    old.rename(recent)
+    assert [r.snapshot for r in status(work_account, client).runs] == [recent]
+
+
+def test_status_of_a_filter_name_lists_only_its_runs(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-26, BR-33
+    started(fake_proton, work_account, client)
+    fake_proton.add_filter("Other", NEWS)
+    run(work_account, client, "Other", "Other", "r")
+    fake_proton.add_filter("Big", "size :over 1M;")
+    run(work_account, client, "Big", "Big", "because")
+    (work_account.retroactive_dir / snapshot_name(timedelta(0))).write_text("junk")
+    everything = status(work_account, client)
+    assert [r.filter for r in everything.runs] == ["News", "Other"]
+    assert [r.filter for r in everything.unpreviewed] == ["Big"]
+    assert len(everything.skipped) == 1
+    news = status(work_account, client, "News")
+    assert [r.filter for r in news.runs] == ["News"]
+    assert (news.unpreviewed, news.skipped) == ((), ())
+    [big] = status(work_account, client, "Big").unpreviewed
+    assert (big.result, big.reason) == ("accepted", "because")
+    assert status(work_account, client, "Nobody").runs == ()
+
+
+def test_runs_without_a_preview_come_from_the_audit_log(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-33
+    detail = {"command": "apply-retroactive", "name": "Big", "reason": "r"}
+    now = datetime.now(UTC)
+    lines = [
+        (now.isoformat(), detail | {"messages": None, "result": "failed"}),
+        (now.isoformat(), detail | {"messages": None}),
+        ((now - timedelta(hours=30)).isoformat(), detail | {"messages": None}),
+        ("not a time", detail | {"messages": None}),
+        (now.isoformat(), detail | {"messages": None, "name": 7}),
+        (now.isoformat(), detail | {"messages": 2}),
+        (now.isoformat(), {"command": "apply", "messages": None}),
+        (5, detail | {"messages": None}),
+    ]
+    work_account.audit_log.parent.mkdir(parents=True, exist_ok=True)
+    work_account.audit_log.write_text(
+        "".join(
+            json.dumps({"ts": ts, "kind": "write", "detail": d}) + "\n"
+            for ts, d in lines
+        )
+    )
+    report = status(work_account, client)
+    assert [r.result for r in report.unpreviewed] == ["failed", None]
+    assert report.older == 1
 
 
 def rewrite(path: Path, **changes: Any) -> None:
@@ -768,9 +894,11 @@ def rewrite(path: Path, **changes: Any) -> None:
     ("change", "message"),
     [
         ({"fingerprint": "other"}, "different Proton account"),
-        ({"format": 2}, "unsupported snapshot format"),
-        ({"messages": "m1"}, "wrong type"),
-        ({"messages": [1]}, "wrong type"),
+        ({"format": 3}, "unsupported snapshot format"),
+        ({"format": 1}, "older format without actions; not trackable"),
+        ({"messages": ["m1"]}, "wrong type"),
+        ({"messages": {"m1": "read"}}, "wrong type"),
+        ({"messages": {"m1": [1]}}, "wrong type"),
         ({"filter": 5}, "wrong type"),
     ],
 )
@@ -785,7 +913,7 @@ def test_status_refuses_a_foreign_or_malformed_snapshot(
     assert report.snapshot is not None
     rewrite(report.snapshot, **change)
     with pytest.raises(BackupError, match=message):
-        status(work_account, client)
+        status(work_account, client, report.snapshot)
 
 
 def test_status_refuses_an_altered_or_unreadable_snapshot(
@@ -797,35 +925,20 @@ def test_status_refuses_an_altered_or_unreadable_snapshot(
     original = path.read_text()
     path.write_text(original.replace("m1", "m9"))
     with pytest.raises(BackupError, match="checksum mismatch"):
-        status(work_account, client)
+        status(work_account, client, path)
     for text, message in [
         ("not json", "not valid JSON"),
         ("[]", "not a snapshot"),
-        ('{"format": 1}', "unexpected or missing fields"),
+        ('{"format": 2}', "unexpected or missing fields"),
     ]:
         path.write_text(text)
         with pytest.raises(BackupError, match=message):
-            status(work_account, client)
+            status(work_account, client, path)
     path.write_text(original)
     path.chmod(0)
     with pytest.raises(BackupError, match="cannot read"):
-        status(work_account, client)
+        status(work_account, client, path)
     path.chmod(0o600)
-
-
-def test_status_needs_an_enabled_previewable_filter(
-    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
-) -> None:
-    started(fake_proton, work_account, client)
-    fake_proton.filters[0]["sieve"] = "size :over 1M;"
-    with pytest.raises(ValidationError, match="not previewable: size at line 1"):
-        status(work_account, client)
-    fake_proton.filters[0]["status"] = 0
-    with pytest.raises(ValidationError, match="disabled"):
-        status(work_account, client)
-    fake_proton.filters.clear()
-    with pytest.raises(ValidationError, match="no live filter named 'News'"):
-        status(work_account, client)
 
 
 # BR-28
@@ -879,156 +992,115 @@ def test_no_private_text_reaches_the_audit_log_or_errors(
         assert private not in text
     fake_proton.filters[0]["sieve"] = 'if header :contains "subject" "secret" { size; }'
     with pytest.raises(ValidationError) as raised:
-        status(work_account, client)
+        run(work_account, client, "Gone", "Gone", "r")
     assert "secret" not in str(raised.value)
 
 
-# BR-23, BR-31, BR-32: what is recorded about earlier attempts
+# BR-17, BR-23, BR-31: parallel runs
 
-BUSY_STDERR = (
-    "! Proton is still finishing an earlier action on this mailbox; "
-    "trying again in 1s.\n"
-    "Error: [HTTP 409] 409: Another action is currently in progress. Try again later."
-)
 APPLY = "mail settings filters apply"
+EXPIRE = 'require ["vnd.proton.expire"];\nexpire "day" "180";\n'
 
 
-@pytest.mark.parametrize(
-    ("break_it", "result"),
-    [
-        (lambda fake: None, "accepted"),
-        (lambda fake: fake.failures.update({APPLY: (1, BUSY_STDERR)}), "refused"),
-        (lambda fake: fake.failures.update({APPLY: (1, "boom")}), "unconfirmed"),
-        (lambda fake: fake.hangs.add(APPLY), "unconfirmed"),
-    ],
-)
-def test_the_last_attempt_carries_its_recorded_result(
-    fake_proton: FakeProton,
-    client: ProtonClient,
-    work_account: AccountPaths,
-    break_it: Any,
-    result: str,
-) -> None:  # BR-23, BR-31
-    break_it(fake_proton)
-    report = started(fake_proton, work_account, client)
-    assert report.snapshot is not None
-    detail = audit_lines(work_account)[-1]["detail"]
-    assert detail["result"] == result and detail["snapshot"] == report.snapshot.name
-    last = preview(work_account, client, "News").last_attempt
-    assert last is not None and last.result == result
-    assert (last.filter, last.matching) == ("News", 3)
-    assert last.started.strftime(SNAPSHOT_TIME) == report.snapshot.name
-
-
-def test_a_last_attempt_never_blocks_the_next_run(
+def test_a_later_run_only_tracks_what_earlier_runs_do_not_cover(
     fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
 ) -> None:  # BR-31
+    fake_proton.add_filter("News", NEWS + EXPIRE)
+    for mid in ("m1", "m2", "m3"):
+        mail(fake_proton, mid)
+    first = run(work_account, client, "News", "News", "one")
+    moved_to_news(fake_proton, "m1")  # run one is part way
+    mail(fake_proton, "m4")
+    fake_proton.filters[0]["sieve"] = NEWS + 'fileinto "Receipts";\n' + EXPIRE
+    shown = preview(work_account, client, "News")
+    assert {e.message_id: e.actions for e in shown.entries} == {
+        "m1": ("label: Receipts", "expire 180 day"),
+        "m2": ("label: Receipts",),  # the move and the expiry are run one's
+        "m3": ("label: Receipts",),
+        "m4": ("move: News", "label: Receipts", "expire 180 day"),
+    }
+    [earlier] = shown.earlier
+    assert (earlier.snapshot, earlier.pending, shown.covered) == (first.snapshot, 2, 0)
+    assert run(work_account, client, "News", "News", "two").started
+    one_now, two_now = status(work_account, client).runs
+    assert (one_now.done, len(one_now.pending)) == (1, 2)
+    assert (two_now.done, len(two_now.pending)) == (0, 4)
+    assert preview(work_account, client, "News").entries == ()
+    assert preview(work_account, client, "News").covered == 4
+
+
+def test_a_fully_covered_filter_can_still_be_run(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-17, BR-31
     started(fake_proton, work_account, client)
+    shown = preview(work_account, client, "News")
+    assert (shown.entries, shown.covered) == ((), 3)
     again = run(work_account, client, "News", "News", "second try")
-    assert again.started and again.preview.last_attempt is not None
-    assert len(calls(fake_proton, "apply")) == 2 and len(snapshots(work_account)) == 2
+    assert again.started and len(calls(fake_proton, "apply")) == 2
+    assert again.snapshot is not None
+    assert json.loads(again.snapshot.read_text())["messages"] == {}
+    assert audit_lines(work_account)[-1]["detail"]["messages"] == 0
+    assert one(work_account, client, again.snapshot).done == 0
 
 
-@pytest.mark.parametrize(
-    "log",
-    [
-        None,
-        b"",
-        b"\xff\xfe",
-        b'not json\n[1]\n{"kind": "check"}\n{"kind": "write", "detail": 1}\n',
-    ],
-)
-def test_a_result_the_audit_log_cannot_give_is_not_guessed(
+@pytest.mark.parametrize("log", [None, b"", b"\xff\xfe", b"junk\n[1]\n{}\n"])
+def test_a_run_with_no_recorded_result_covers_nothing(
     fake_proton: FakeProton,
     client: ProtonClient,
     work_account: AccountPaths,
     log: bytes | None,
-) -> None:  # BR-31
+) -> None:  # BR-23, BR-31
     started(fake_proton, work_account, client)
     if log is None:
         work_account.audit_log.unlink()
     else:
         work_account.audit_log.write_bytes(log)
-    last = preview(work_account, client, "News").last_attempt
-    assert last is not None and last.result is None
+    shown = preview(work_account, client, "News")
+    assert (len(shown.entries), shown.covered, shown.earlier) == (3, 0, ())
+    assert one(work_account, client).result is None
 
 
-def test_an_attempt_stays_listed_however_old_while_its_messages_match(
-    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
-) -> None:  # BR-31
-    started(fake_proton, work_account, client)
-    [path] = snapshots(work_account)
-    old = datetime.now(UTC) - timedelta(days=5)
-    path.rename(path.with_name(old.strftime(SNAPSHOT_TIME)))
-    last = preview(work_account, client, "News").last_attempt
-    assert last is not None and last.result is None
+@pytest.mark.parametrize(
+    "break_it",
+    [
+        lambda fake: fake.failures.update({APPLY: (1, "boom")}),
+        lambda fake: fake.hangs.add(APPLY),
+    ],
+)
+def test_a_failed_run_covers_nothing_and_shows_protons_own_error(
+    fake_proton: FakeProton,
+    client: ProtonClient,
+    work_account: AccountPaths,
+    break_it: Any,
+) -> None:  # BR-22, BR-23, BR-31
+    break_it(fake_proton)
+    report = started(fake_proton, work_account, client)
+    assert report.failed is not None and report.snapshot is not None
+    assert "boom" in report.failed or "gave no answer within 30s" in report.failed
+    detail = audit_lines(work_account)[-1]["detail"]
+    assert detail["result"] == "failed" and detail["snapshot"] == report.snapshot.name
+    assert len(preview(work_account, client, "News").entries) == 3
+    assert one(work_account, client).result == "failed"
 
 
-def test_there_is_no_last_attempt_once_its_messages_are_done(
-    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
-) -> None:  # BR-31
-    started(fake_proton, work_account, client)
-    for mid in ("m1", "m2", "m3"):
-        moved_to_news(fake_proton, mid)
-    assert preview(work_account, client, "News").last_attempt is None
-
-
-def test_a_snapshot_that_cannot_be_trusted_is_no_attempt(
-    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
-) -> None:  # BR-31
-    fake_proton.add_filter("Lone", NEWS)
-    assert preview(work_account, client, "Lone").last_attempt is None
-    fake_proton.filters.clear()
-    started(fake_proton, work_account, client)
-    [path] = snapshots(work_account)
-    odd = path.with_name("recent-but-oddly-named.json")
-    path.rename(odd)
-    assert preview(work_account, client, "News").last_attempt is None
-    odd.write_text("not a snapshot")
-    assert preview(work_account, client, "News").last_attempt is None
-
-
-def test_a_vanished_disabled_or_unpreviewable_filter_is_no_attempt(
+def test_only_runs_of_the_same_filter_with_pending_messages_are_listed(
     fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
 ) -> None:  # BR-31
     started(fake_proton, work_account, client)
     fake_proton.add_filter("Other", NEWS)
-    fake_proton.filters[0]["sieve"] = "if size :over 1M { stop; }"
-    assert preview(work_account, client, "Other").last_attempt is None
-    fake_proton.filters[0]["sieve"] = NEWS
-    fake_proton.filters[0]["status"] = 0  # News disabled
-    assert preview(work_account, client, "Other").last_attempt is None
-    fake_proton.filters.pop(0)  # News gone
-    assert preview(work_account, client, "Other").last_attempt is None
+    other = preview(work_account, client, "Other")
+    assert (len(other.entries), other.earlier) == (3, ())
+    (work_account.retroactive_dir / "20200101T000000000000Z.json").write_text("x")
+    assert len(preview(work_account, client, "News").earlier) == 1
+    for mid in ("m1", "m2", "m3"):
+        moved_to_news(fake_proton, mid)
+    assert preview(work_account, client, "News").earlier == ()
 
 
-def test_proton_refusing_another_action_is_reported_as_not_started(
+def test_an_unpreviewable_filter_has_no_coverage(
     fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
-) -> None:  # BR-32
-    fake_proton.failures[APPLY] = (1, BUSY_STDERR)
-    report = started(fake_proton, work_account, client)
-    assert report.failed is not None and not report.ok
-    assert "was not started" in report.failed and "try again later" in report.failed
-    assert "HTTP 409" not in report.failed and "may or may not" not in report.failed
-    with pytest.raises(ClientError, match="was not started") as raised:
-        client.apply_retroactively("f1")
-    assert raised.value.exit_code == 1 and raised.value.refused
-
-
-def test_any_other_failed_start_says_the_outcome_is_unknown(
-    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
-) -> None:  # BR-32
-    fake_proton.hangs.add(APPLY)
-    report = started(fake_proton, work_account, client)
-    assert report.failed == (
-        "Proton gave no answer within 30s; the run may or may not have started"
-    )
-    fake_proton.hangs.discard(APPLY)
-    fake_proton.failures[APPLY] = (1, "boom")
-    with pytest.raises(ClientError, match="boom; the run may or may not") as raised:
-        client.apply_retroactively("f1")
-    assert raised.value.exit_code == 1 and not raised.value.refused
-    fake_proton.hangs.add("mail settings filters list")
-    with pytest.raises(ClientError, match="gave no answer within") as plain:
-        client.list_filters()  # other commands keep the plain timeout message
-    assert "may or may not" not in str(plain.value)
+) -> None:  # BR-31
+    started(fake_proton, work_account, client)
+    fake_proton.filters[0]["sieve"] = "size :over 1M;"
+    shown = preview(work_account, client, "News")
+    assert not shown.previewable and shown.earlier == ()

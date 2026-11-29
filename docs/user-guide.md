@@ -120,7 +120,7 @@ Every command accepts `--account NAME` and prints the account and its fingerprin
 | `backup-diff A B` | Shows what changed from snapshot A to snapshot B; works offline | nothing |
 | `restore [BACKUP] [--yes]` | Returns Proton to a snapshot (default: the latest) | **Proton** |
 | `apply-retroactive NAME` | Runs one filter on mail you already have | **your mail** |
-| `retroactive-status [SNAPSHOT]` | Shows the progress of a retroactive run | nothing |
+| `retroactive-status [FILTER\|SNAPSHOT]` | Lists recent retroactive runs, or shows one | nothing |
 | `retroactive-audit` | Counts the messages each enabled filter would change | nothing |
 
 "Nothing" means no change to Proton or your filter files. Commands may still write to the local audit log.
@@ -190,15 +190,15 @@ A filter normally acts once, when mail arrives. `apply-retroactive NAME` runs on
 
 ### The preview
 
-Before asking for confirmation, the command lists each message that would change: date, sender, subject, current folder and action. Spam is left out of the preview. If nothing would change, the command stops there.
+Before asking for confirmation, the command lists each message that would change: date, sender, subject, current folder and the actions that would change it. Spam is left out of the preview. If nothing would change, the command stops there. Work that earlier runs still have to do is shown [separately](#parallel-runs).
 
-To run it, type the filter name and a reason. The reason is saved in the audit log, so leave out anything private. A confirmed run saves the list of previewed message IDs as a snapshot, kept for at least 10 days; older ones are removed at a later run.
+To run it, type the filter name and a reason. The reason is saved in the audit log, so leave out anything private. A confirmed run saves each previewed message ID with its planned actions, including folder and label names, as a snapshot. It is kept for at least 10 days; older ones are removed at a later run.
 
 ### What can be previewed
 
 | Supported | Details |
 |-----------|---------|
-| Commands | `require`, `if` / `elsif` / `else`, `stop`, `fileinto "..."` with no options, `expire "day" "N"` |
+| Commands | `require`, `if` / `elsif` / `else`, `stop` and `return` (both end this filter's preview), `fileinto "..."` with no options, `expire "day" "N"` |
 | Flags | `addflag`, `setflag`, `removeflag` with `\Seen` or `\Flagged` |
 | Logic | `true`, `false`, `not`, `allof`, `anyof` |
 | Tests | `address` and `header` on `from`, `to` and `subject`, with `:is` (the default), `:contains` or `:matches` |
@@ -207,31 +207,47 @@ To run it, type the filter name and a reason. The reason is saved in the audit l
 
 Limits: `to` tests cannot use `:matches` or an address part, and a filter can use at most 10 different `to` values. They are answered by Proton's own recipient search, so such previews are marked **approximate**. Each `fileinto` target must exist.
 
-Anything else, including `keep`, makes the filter **not previewable**, with the reason shown. The tool never guesses. You can still run such a filter, but you get no preview, no snapshot and no status.
+Anything else, including `keep`, makes the filter **not previewable**, with the reason shown. The tool never guesses. You can still run such a filter, but you get no preview and no snapshot. Status lists the run with its progress unknown.
 
-### While it runs
+### Parallel runs
 
-Proton offers no way to ask whether a run is active, so the tool does not guess and does not block you. If a run is active, we expect Proton to refuse a second one; we have seen this, but it is not a documented guarantee.
+You can start a run while others are unfinished. Proton offers no way to ask whether a run is active, and the tool never blocks a run on a guess.
 
-While some messages of your newest snapshot still match, the preview also shows the last attempt: its filter, start time, recorded result and how many of its messages still match. A matching message does not prove that a run is active.
+When you preview a filter again, the tool leaves out each action that an earlier run of the same filter **was accepted for and still has pending**:
 
-| Result of an attempt | Meaning |
-|----------------------|---------|
-| `accepted by Proton` | `proton` reported success. This does not mean the run has finished |
-| `refused by Proton, not started` | Proton said another action was in progress |
-| `not confirmed by Proton` | A timeout or another error: it may or may not have started |
-| `result not recorded` | The audit log has no result for it |
+```
+Receipts: 5 messages with new changes
+12 more are fully covered by earlier runs
+  earlier run 2026-01-15 10:00 UTC  accepted, 12 still pending  (<snapshot>.json)
+note: the run still applies the whole filter to all your mail
+```
 
-Runs started by other tools or devices are not tracked.
+- A message stays listed if it has an action no earlier run covers, for example one you added to the filter since. Only those actions are shown.
+- A run that failed, or has no recorded result, covers nothing.
+- The tool assumes an accepted run will finish. If one has stalled, you can still run the filter, even when the preview shows nothing new.
+- This changes only what is shown and tracked. Proton always runs the whole filter, and removing an action from your filter does not cancel it in an earlier run.
+- Only runs saved by this tool, for this account, are counted.
 
-`retroactive-status` compares the current mailbox with a snapshot saved by this tool. It is saved before Proton is asked, so after a refused or unconfirmed attempt, `pending` can list messages that no run is processing.
+### Checking progress
 
-| Result | Meaning |
-|--------|---------|
-| `done` | Previewed messages that no longer need a change |
-| `pending` | Previewed messages that still need it |
-| `unexpected ... new` | A message that now matches but was not in the preview, such as new mail |
-| `unexpected ... gone` | A previewed message that is no longer listed |
+```sh
+sieve-as-code retroactive-status              # runs of the last 24 hours
+sieve-as-code retroactive-status Receipts     # only that filter's
+sieve-as-code retroactive-status <snapshot>   # one run with its messages, any age
+```
+
+The list is numbered. In a terminal you can type a number to see that run, or press Enter to finish; in a script, pass the snapshot name. A run of a filter without a preview shows `progress unknown (no preview)`: it is known only from the audit log. The 24-hour limit applies to this list only; a preview still counts older accepted runs, and names their snapshots. Runs started elsewhere are not listed.
+
+Each run's saved actions are compared with your mailbox as it is now, so editing the filter later does not change what an earlier run tracks. A run shows as `accepted` (`proton` reported success, not that the run finished), `failed`, or `result not recorded`.
+
+| Count | Meaning |
+|-------|---------|
+| `done` | Messages whose saved actions are all in place |
+| `pending` | Messages with an action not yet in place. This does not prove a run is still working on them |
+| `gone` | Messages no longer listed |
+| `cannot be checked` | A saved folder or label no longer exists, or only expiry was saved |
+
+Expiry cannot be seen in the message listing, so it is never verified. Snapshots from earlier development versions did not save actions and are listed as not trackable. New matching mail appears in a preview, not in a run's status.
 
 `retroactive-audit` shows, for each enabled filter, how many messages a run would change. It runs nothing.
 
@@ -282,7 +298,7 @@ if result.outcome == "drift":
 | `backup(keep_days=, keep_last=)` | `Snapshot` |
 | `retroactive_preview(name)` | `RetroPreview` |
 | `apply_retroactive(name, confirmed_name=, reason=)` | `RetroReport` |
-| `retroactive_status(ref=None)` | `RetroStatus` |
+| `retroactive_status(ref=None)` | `RetroStatusReport` |
 | `retroactive_audit()` | `RetroAudit` |
 
 A refused or partly failed write does not raise: check `report.ok`. Other errors raise a subclass of `SieveAsCodeError`, such as `ValidationError`, `ClientError` or `BackupError`.
@@ -300,6 +316,5 @@ Versions follow semantic versioning. Until 1.0 the API and command options may s
 | `'sequence' is missing filter` / `lists unknown filter` | Make `order.yaml` match your filter files |
 | `needs require "..."` | Add the `require` line to that script |
 | `checksum mismatch` | The snapshot was changed or damaged; use another one |
-| `Proton refused: another action is in progress` | Nothing was started; try again later |
-| `the run may or may not have started` | Check `retroactive-status` before trying again; it shows what still matches, not whether a run is active |
+| A retroactive run `failed` | The message is the one from `proton`. See [Checking progress](#checking-progress) before trying again |
 | `proton ... is older than the tested` | A warning only; upgrading `proton-cli` is recommended |

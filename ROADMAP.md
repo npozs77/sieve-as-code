@@ -15,7 +15,6 @@ Direction between the first release (0.1.0) and 1.0. Items are candidates, not p
 | Feature | Why | Size |
 |---------|-----|------|
 | `test` command: sample messages with expected folders and flags, per filter | Filters testable without touching mail; needs the evaluator exposed as API | large |
-| `apply-retroactive --wait` | Wait until Proton is free, then re-show the fresh preview and ask for the confirmation again; no unattended queue, which would run on a changed mailbox with a stale confirmation | large (new option) |
 | `apply NAME` / `--only` | Change one filter without applying the whole plan | large (new option) |
 | `--output json` | Scripting and wrappers | large |
 | More Sieve in the preview | Constructs that change nothing visible, once checked against Proton's behaviour | small each |

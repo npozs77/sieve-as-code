@@ -52,20 +52,27 @@ def record_check(audit_log: Path, outcome: str, detail: Mapping[str, Scalar]) ->
     _append(audit_log, "check", outcome, detail)
 
 
-def find_write(audit_log: Path, key: str, value: str) -> dict[str, Any] | None:
-    """The detail of the last readable `write` record whose `key` is `value`."""
+def writes(audit_log: Path) -> list[tuple[str, dict[str, Any]]]:
+    """Time and detail of each readable `write` record, oldest first."""
     try:
         lines = audit_log.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
-        return None
-    for line in reversed(lines):
+        return []
+    found: list[tuple[str, dict[str, Any]]] = []
+    for line in lines:
         try:
             record = json.loads(line)
         except ValueError:
             continue
         if not isinstance(record, dict) or record.get("kind") != "write":
             continue
-        detail = record.get("detail")
-        if isinstance(detail, dict) and detail.get(key) == value:
-            return detail
-    return None
+        timestamp, detail = record.get("ts"), record.get("detail")
+        if isinstance(timestamp, str) and isinstance(detail, dict):
+            found.append((timestamp, detail))
+    return found
+
+
+def find_write(audit_log: Path, key: str, value: str) -> dict[str, Any] | None:
+    """The detail of the last readable `write` record whose `key` is `value`."""
+    matches = (d for _, d in reversed(writes(audit_log)) if d.get(key) == value)
+    return next(matches, None)

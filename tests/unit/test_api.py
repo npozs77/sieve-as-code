@@ -290,4 +290,5 @@ def test_every_command_wrapper_returns_its_result_type(
     fake_proton.filters[0]["sieve"] = 'require ["fileinto"]; fileinto "Archive";'
     started = api.apply_retroactive("mine", confirmed_name="mine", reason="r")
     assert started.started and started.snapshot is not None
-    assert api.retroactive_status().filter == "mine"
+    [tracked] = api.retroactive_status().runs
+    assert tracked.filter == "mine"

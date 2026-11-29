@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Literal, get_args
 
 from sieve_as_code._apply import check_client
-from sieve_as_code._audit import find_write, record_check, record_write
+from sieve_as_code._audit import find_write, record_check, record_write, writes
 from sieve_as_code._backup import (
     SNAPSHOT_TIME,
     checksum,
@@ -46,8 +46,11 @@ _SYSTEM_FOLDERS = {
 }
 _SYSTEM_TARGETS = {"inbox": "0", "archive": "6", "trash": "3", "spam": "4"}
 _RETENTION = timedelta(days=10)
+_RECENT = timedelta(hours=24)  # BR-26
 _COMMAND = "apply-retroactive"
-_FORMAT = 1
+_FORMAT = 2  # BR-21
+_UNTRACKABLE_FORMAT = 1
+_EXPIRE = "expire "
 _KEYS = {
     "format",
     "created",
@@ -72,17 +75,16 @@ class Entry:
     actions: tuple[str, ...]
 
 
-AttemptResult = Literal["accepted", "refused", "unconfirmed"]
+AttemptResult = Literal["accepted", "failed"]
 
 
 @dataclass(frozen=True)
-class LastAttempt:
-    """What is recorded about the newest run attempt of this tool. BR-31."""
+class EarlierRun:
+    """An accepted earlier run of the same filter with messages pending. BR-31."""
 
-    filter: str
+    snapshot: Path
     started: datetime
-    result: AttemptResult | None  # None: the audit log does not say
-    matching: int
+    pending: int
 
 
 @dataclass(frozen=True)
@@ -96,7 +98,8 @@ class RetroPreview:
     entries: tuple[Entry, ...]
     spam_excluded: int
     declared_differs: bool
-    last_attempt: LastAttempt | None = None
+    covered: int = 0  # BR-31: messages whose every action an earlier run covers
+    earlier: tuple[EarlierRun, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -118,23 +121,47 @@ class RetroReport:
 
 
 @dataclass(frozen=True)
-class Unexpected:
-    """A message the snapshot does not explain. BR-27."""
-
-    message_id: str
-    reason: Literal["new", "gone"]
-
-
-@dataclass(frozen=True)
 class RetroStatus:
-    """A snapshot compared with the current preview. BR-27."""
+    """One run's saved actions compared with the mailbox now. BR-27."""
 
     filter: str
     snapshot: Path
+    started: datetime | None
+    result: AttemptResult | None  # None: the audit log does not say
     done: int
-    pending: tuple[Entry, ...]
-    unexpected: tuple[Unexpected, ...]
+    pending: tuple[Entry, ...]  # each with the actions still missing
+    gone: tuple[str, ...]  # ids no longer listed
+    unchecked: tuple[str, ...]  # ids whose actions the listing cannot show
+    expiry_unchecked: bool
     script_changed: bool
+
+
+@dataclass(frozen=True)
+class SkippedSnapshot:
+    """A snapshot file that cannot be tracked, and why. BR-26."""
+
+    snapshot: Path
+    reason: str
+
+
+@dataclass(frozen=True)
+class UnpreviewedRun:
+    """A run of a filter without a preview, as the audit log has it. BR-33."""
+
+    filter: str
+    started: datetime
+    result: AttemptResult | None
+    reason: str
+
+
+@dataclass(frozen=True)
+class RetroStatusReport:
+    """The runs asked for, oldest first. BR-26, BR-27, BR-33."""
+
+    runs: tuple[RetroStatus, ...]
+    skipped: tuple[SkippedSnapshot, ...] = ()
+    unpreviewed: tuple[UnpreviewedRun, ...] = ()
+    older: int = 0  # runs over 24 hours old, not listed
 
 
 @dataclass(frozen=True)
@@ -263,34 +290,52 @@ def _date(seconds: int) -> str:
         return "unknown"
 
 
+def _needed(action: str, message: MailMessage, mail: _Mail) -> bool | None:
+    """BR-14: whether `action` would change `message`; None if that cannot be seen."""
+    kind, _, name = action.partition(": ")
+    if kind == "read":
+        return message.unread
+    if kind == "star":
+        return _STARRED not in message.labels
+    key = name.casefold()
+    if kind == "label":
+        label = mail.labels.get(key)
+        return None if label is None else label.id not in message.labels
+    if kind == "move":
+        folder = mail.folders.get(key)
+        target = _SYSTEM_TARGETS.get(key) or (folder.id if folder else None)
+        if target == _SPAM:
+            return _SPAM not in message.labels
+        return None if target is None else target != _location(message, mail)[0]
+    return None  # expiry is not in the listing (BR-13)
+
+
+def _as_entry(message: MailMessage, mail: _Mail, actions: tuple[str, ...]) -> Entry:
+    sender, when = message.from_address, _date(message.time)
+    location = _location(message, mail)[1]
+    return Entry(message.id, when, sender, message.subject, location, actions)
+
+
 def _entry(
     message: MailMessage, outcome: Outcome, targets: dict[str, _Target], mail: _Mail
 ) -> Entry | None:
     """BR-12 to BR-14: the entry when an action would change the message."""
-    folder_id, location = _location(message, mail)
     actions: list[str] = []
-    changes = False
     for name in outcome.files:
         target = targets[name.casefold()]
-        actions.append(
-            f"{'move' if target.kind == 'folder' else 'label'}: {target.name}"
-        )
-        if target.kind == "folder":
-            changes |= target.id != folder_id
-        else:
-            changes |= target.id not in message.labels
+        verb = "move" if target.kind == "folder" else "label"
+        actions.append(f"{verb}: {target.name}")
     if "\\seen" in outcome.flags:
         actions.append("read")
-        changes |= message.unread
     if "\\flagged" in outcome.flags:
         actions.append("star")
-        changes |= _STARRED not in message.labels
     if outcome.expire_days is not None:
-        actions.append(f"expire {outcome.expire_days} day")
-    if not changes:
+        actions.append(f"{_EXPIRE}{outcome.expire_days} day")
+    states = [(action, _needed(action, message, mail)) for action in actions]
+    if not any(state for _, state in states):
         return None
-    sender, when = message.from_address, _date(message.time)
-    return Entry(message.id, when, sender, message.subject, location, tuple(actions))
+    changing = tuple(action for action, state in states if state is not False)
+    return _as_entry(message, mail, changing)
 
 
 def _build(mail: _Mail, live: Filter, differs: bool) -> RetroPreview:
@@ -344,7 +389,7 @@ def _preview(
     differs = _declared_differs(paths, live)
     mail = _read_mail(client)
     shown = _build(mail, live, differs)
-    return replace(shown, last_attempt=_last_attempt(paths, client, mail)), live
+    return _without_covered(paths, client, mail, shown), live
 
 
 def preview(paths: AccountPaths, client: ProtonClient, name: str) -> RetroPreview:
@@ -355,7 +400,7 @@ def preview(paths: AccountPaths, client: ProtonClient, name: str) -> RetroPrevie
 def _save_snapshot(
     paths: AccountPaths, client: ProtonClient, live: Filter, shown: RetroPreview
 ) -> Path:
-    """BR-20, BR-21: the preview's message ids, owner-only, before the run."""
+    """BR-20, BR-21: the preview's planned actions, owner-only, before the run."""
     now = datetime.now(UTC)
     script = normalize_whitespace(live.raw_sieve).encode()
     document: dict[str, Any] = {
@@ -365,7 +410,7 @@ def _save_snapshot(
         "fingerprint": client.fingerprint,
         "filter": live.name,
         "script_sha256": hashlib.sha256(script).hexdigest(),
-        "messages": sorted(entry.message_id for entry in shown.entries),
+        "messages": {e.message_id: list(e.actions) for e in shown.entries},
     }
     document["checksum"] = checksum(document)
     path = paths.retroactive_dir / now.strftime(SNAPSHOT_TIME)
@@ -397,10 +442,8 @@ def _prune(paths: AccountPaths, newest: Path) -> str | None:
 
 
 def _result(error: ClientError | None) -> AttemptResult:
-    """BR-23: only success and Proton's refusal are known outcomes."""
-    if error is None:
-        return "accepted"
-    return "refused" if error.refused else "unconfirmed"
+    """BR-23: `proton` reported success, or it did not."""
+    return "accepted" if error is None else "failed"
 
 
 def _audit_run(
@@ -434,7 +477,7 @@ def run(
 ) -> RetroReport:
     """Start `filters apply` behind a typed confirmation. BR-17 to BR-25."""
     shown, live = _preview(paths, client, name)
-    if shown.previewable and not shown.entries:
+    if shown.previewable and not shown.entries and not shown.covered:  # BR-17
         return RetroReport(shown)
     if confirmed_name != name or not reason.strip():
         record_check(paths.audit_log, "refused", {"command": _COMMAND, "name": name})
@@ -462,16 +505,11 @@ class _Stored:
     path: Path
     filter: str
     script_sha256: str
-    messages: frozenset[str]
+    messages: dict[str, tuple[str, ...]]  # id -> planned actions
 
 
-def _snapshot_path(ref: str | Path | None, directory: Path) -> Path:
-    """BR-26: latest, an existing file, or a name in the retroactive directory."""
-    if ref is None:
-        found = sorted(directory.glob("*.json")) if directory.is_dir() else []
-        if not found:
-            raise BackupError(f"no retroactive snapshots in {directory}")
-        return found[-1]
+def _snapshot_path(ref: str | Path, directory: Path) -> Path:
+    """BR-26: an existing file, or a name in the retroactive directory."""
     if Path(ref).is_file():
         return Path(ref)
     name = str(ref) if str(ref).endswith(".json") else f"{ref}.json"
@@ -480,9 +518,7 @@ def _snapshot_path(ref: str | Path | None, directory: Path) -> Path:
     return directory / name
 
 
-def _read_snapshot(
-    ref: str | Path | None, paths: AccountPaths, fingerprint: str
-) -> _Stored:
+def _read_snapshot(ref: str | Path, paths: AccountPaths, fingerprint: str) -> _Stored:
     """BR-26: resolve and verify a snapshot as Unit 5 BR-10 does."""
     path = _snapshot_path(ref, paths.retroactive_dir)
     try:
@@ -492,97 +528,234 @@ def _read_snapshot(
         raise BackupError(f"cannot read {path}: {reason or exc}") from None
     if not isinstance(document, dict):
         raise BackupError(f"{path}: not a snapshot")
+    if document.get("format") == _UNTRACKABLE_FORMAT:
+        raise BackupError(f"{path}: older format without actions; not trackable")
     if document.get("format") != _FORMAT:
         raise BackupError(f"{path}: unsupported snapshot format")
     if set(document) != _KEYS:
         raise BackupError(f"{path}: unexpected or missing fields")
     if document["checksum"] != checksum(document):
         raise BackupError(f"{path}: checksum mismatch; the file was altered or damaged")
-    ids = document["messages"]
+    planned = document["messages"]
     texts = [document["filter"], document["script_sha256"], document["fingerprint"]]
-    if not (
-        all(isinstance(text, str) for text in texts)
-        and isinstance(ids, list)
-        and all(isinstance(item, str) for item in ids)
-    ):
+    if not (all(isinstance(text, str) for text in texts) and _is_plan(planned)):
         raise BackupError(f"{path}: fields have the wrong type")
     if document["fingerprint"] != fingerprint:
         raise BackupError(f"{path}: belongs to a different Proton account")
-    return _Stored(path, texts[0], texts[1], frozenset(ids))
+    messages = {key: tuple(actions) for key, actions in planned.items()}
+    return _Stored(path, texts[0], texts[1], messages)
+
+
+def _is_plan(value: object) -> bool:
+    """BR-21: message ids mapped to lists of action strings."""
+    return isinstance(value, dict) and all(
+        isinstance(actions, list) and all(isinstance(a, str) for a in actions)
+        for actions in value.values()
+    )
 
 
 def _started(path: Path) -> datetime | None:
-    """BR-31: the start time in a snapshot's file name, if it has one."""
+    """BR-27: the start time in a snapshot's file name, if it has one."""
     try:
         return datetime.strptime(path.name, SNAPSHOT_TIME).replace(tzinfo=UTC)
     except ValueError:
         return None
 
 
-def _matching(client: ProtonClient, stored: _Stored, mail: _Mail) -> int:
-    """BR-31: how many of a snapshot's messages the live filter would still change."""
-    found = next((f for f in discover(client).filters if f.name == stored.filter), None)
-    if found is None or not found.enabled:
-        return 0
-    return sum(
-        e.message_id in stored.messages for e in _build(mail, found, False).entries
-    )
-
-
-def _recorded_result(audit_log: Path, snapshot: str) -> AttemptResult | None:
-    """BR-31: the result the audit log holds for the attempt behind `snapshot`."""
-    detail = find_write(audit_log, "snapshot", snapshot)
-    value = detail.get("result") if detail else None
+def _as_result(value: object) -> AttemptResult | None:
     return next((known for known in get_args(AttemptResult) if known == value), None)
 
 
-def _last_attempt(
-    paths: AccountPaths, client: ProtonClient, mail: _Mail
-) -> LastAttempt | None:
-    """BR-31: the newest attempt, while its messages still match. Never blocks."""
-    try:
-        newest = _snapshot_path(None, paths.retroactive_dir)
-        stored = _read_snapshot(newest, paths, client.fingerprint)
-    except BackupError:
-        return None
-    started = _started(newest)
-    matching = _matching(client, stored, mail) if started else 0
-    if started is None or not matching:
-        return None
-    result = _recorded_result(paths.audit_log, newest.name)
-    return LastAttempt(stored.filter, started, result, matching)
+def _recorded_result(audit_log: Path, snapshot: str) -> AttemptResult | None:
+    """BR-23: the result the audit log holds for the attempt behind `snapshot`."""
+    detail = find_write(audit_log, "snapshot", snapshot)
+    return _as_result(detail.get("result") if detail else None)
+
+
+@dataclass(frozen=True)
+class _Progress:
+    done: int
+    pending: dict[str, tuple[str, ...]]  # id -> actions not yet there
+    gone: tuple[str, ...]
+    unchecked: tuple[str, ...]
+
+
+def _track(stored: _Stored, listed: dict[str, MailMessage], mail: _Mail) -> _Progress:
+    """BR-27: each message's saved actions against the mailbox now."""
+    done, pending = 0, {}
+    gone: list[str] = []
+    unchecked: list[str] = []
+    for key, planned in sorted(stored.messages.items()):
+        message = listed.get(key)
+        if message is None:
+            gone.append(key)
+            continue
+        states = [(action, _needed(action, message, mail)) for action in planned]
+        expiry = tuple(a for a in planned if a.startswith(_EXPIRE))
+        waiting = tuple(action for action, state in states if state)
+        unseen = [a for a, state in states if state is None and a not in expiry]
+        if waiting:
+            pending[key] = waiting + expiry
+        elif unseen or len(expiry) == len(planned):
+            unchecked.append(key)
+        else:
+            done += 1
+    return _Progress(done, pending, tuple(gone), tuple(unchecked))
+
+
+def _claims(
+    paths: AccountPaths, client: ProtonClient, mail: _Mail, name: str
+) -> tuple[tuple[EarlierRun, ...], dict[str, set[str]]]:
+    """BR-31: what accepted earlier runs of `name` still have to do."""
+    listed = {message.id: message for message in mail.messages}
+    runs: list[EarlierRun] = []
+    claimed: dict[str, set[str]] = {}
+    for file, started in sorted(snapshot_candidates(paths.retroactive_dir)):
+        try:
+            stored = _read_snapshot(
+                paths.retroactive_dir / file, paths, client.fingerprint
+            )
+        except BackupError:
+            continue
+        if stored.filter != name:
+            continue
+        if _recorded_result(paths.audit_log, file) != "accepted":
+            continue
+        pending = _track(stored, listed, mail).pending
+        if pending:
+            runs.append(EarlierRun(stored.path, started, len(pending)))
+        for key, actions in pending.items():
+            claimed.setdefault(key, set()).update(actions)
+    return tuple(runs), claimed
+
+
+def _without_covered(
+    paths: AccountPaths, client: ProtonClient, mail: _Mail, shown: RetroPreview
+) -> RetroPreview:
+    """BR-31: drop the actions earlier runs cover; never blocks a run."""
+    if not shown.previewable:
+        return shown
+    runs, claimed = _claims(paths, client, mail, shown.filter)
+    entries: list[Entry] = []
+    for entry in shown.entries:
+        done_elsewhere = claimed.get(entry.message_id, set())
+        left = tuple(a for a in entry.actions if a not in done_elsewhere)
+        if left:
+            entries.append(replace(entry, actions=left))
+    covered = len(shown.entries) - len(entries)
+    return replace(shown, entries=tuple(entries), covered=covered, earlier=runs)
+
+
+def _status_of(
+    paths: AccountPaths, stored: _Stored, mail: _Mail, live: tuple[Filter, ...]
+) -> RetroStatus:
+    """BR-27: one run's status."""
+    listed = {message.id: message for message in mail.messages}
+    progress = _track(stored, listed, mail)
+    pending = sorted(
+        (listed[key] for key in progress.pending), key=lambda m: (-m.time, m.id)
+    )
+    script = next((f.raw_sieve for f in live if f.name == stored.filter), None)
+    digest = script and hashlib.sha256(normalize_whitespace(script).encode())
+    return RetroStatus(
+        stored.filter,
+        stored.path,
+        _started(stored.path),
+        _recorded_result(paths.audit_log, stored.path.name),
+        progress.done,
+        tuple(_as_entry(m, mail, progress.pending[m.id]) for m in pending),
+        progress.gone,
+        progress.unchecked,
+        any(a.startswith(_EXPIRE) for acts in stored.messages.values() for a in acts),
+        not digest or digest.hexdigest() != stored.script_sha256,
+    )
+
+
+def is_snapshot_ref(ref: str | Path) -> bool:
+    """BR-26: a path, a `.json` name or a snapshot time; else a filter name."""
+    if isinstance(ref, Path) or ref.endswith(".json"):
+        return True
+    return _started(Path(f"{ref}.json")) is not None
+
+
+def _is_recent(started: datetime | None) -> bool:
+    return started is None or datetime.now(UTC) - started <= _RECENT
+
+
+def _recent_snapshots(
+    paths: AccountPaths, fingerprint: str, name: str | None
+) -> tuple[list[_Stored], list[SkippedSnapshot], int]:
+    """BR-26: usable and unusable snapshots to list, and how many are older."""
+    directory = paths.retroactive_dir
+    stored: list[_Stored] = []
+    skipped: list[SkippedSnapshot] = []
+    older = 0
+    for path in sorted(directory.glob("*.json")) if directory.is_dir() else []:
+        recent = _is_recent(_started(path))
+        try:
+            one = _read_snapshot(path, paths, fingerprint)
+        except BackupError as exc:
+            if recent and name is None:
+                skipped.append(SkippedSnapshot(path, str(exc)))
+            continue
+        if name is not None and one.filter != name:
+            continue
+        if recent:
+            stored.append(one)
+        else:
+            older += 1
+    return stored, skipped, older
+
+
+def _unpreviewed(
+    audit_log: Path, name: str | None
+) -> tuple[tuple[UnpreviewedRun, ...], int]:
+    """BR-33: recent runs that had no preview, and how many are older."""
+    runs: list[UnpreviewedRun] = []
+    older = 0
+    for timestamp, detail in writes(audit_log):
+        without = "messages" in detail and detail["messages"] is None
+        if detail.get("command") != _COMMAND or not without:
+            continue
+        filtered, reason = detail.get("name"), detail.get("reason")
+        try:
+            started = datetime.fromisoformat(timestamp).astimezone(UTC)
+        except ValueError:
+            continue
+        if not isinstance(filtered, str) or name not in (None, filtered):
+            continue
+        if not _is_recent(started):
+            older += 1
+            continue
+        result = _as_result(detail.get("result"))
+        runs.append(UnpreviewedRun(filtered, started, result, str(reason)))
+    return tuple(runs), older
+
+
+def _statuses(
+    paths: AccountPaths, client: ProtonClient, stored: list[_Stored]
+) -> tuple[RetroStatus, ...]:
+    """BR-27: each run against one read of the mailbox; none read for no runs."""
+    if not stored:
+        return ()
+    live = discover(client).filters
+    mail = _read_mail(client)
+    return tuple(_status_of(paths, one, mail, live) for one in stored)
 
 
 def status(
     paths: AccountPaths, client: ProtonClient, ref: str | Path | None = None
-) -> RetroStatus:
-    """Compare the current preview with a snapshot. BR-26, BR-27."""
+) -> RetroStatusReport:
+    """One snapshot's run, or the recent runs of one filter or all. BR-26, BR-27."""
     check_client(paths, client)
-    stored = _read_snapshot(ref, paths, client.fingerprint)
-    live = _live_filter(client, stored.filter)
-    mail = _read_mail(client)
-    current = _build(mail, live, False)
-    if not current.previewable:
-        raise ValidationError(
-            f"filter {stored.filter!r} is not previewable: {current.reason}"
-        )
-    listed = {message.id for message in mail.messages}
-    pending = tuple(e for e in current.entries if e.message_id in stored.messages)
-    fresh = {e.message_id for e in current.entries} - stored.messages
-    gone = stored.messages - listed
-    done = len(stored.messages & listed) - len(pending)
-    unexpected = tuple(Unexpected(item, "gone") for item in sorted(gone)) + tuple(
-        Unexpected(item, "new") for item in sorted(fresh)
-    )
-    changed = hashlib.sha256(normalize_whitespace(live.raw_sieve).encode()).hexdigest()
-    return RetroStatus(
-        stored.filter,
-        stored.path,
-        done,
-        pending,
-        unexpected,
-        changed != stored.script_sha256,
-    )
+    if ref is not None and is_snapshot_ref(ref):
+        stored = _read_snapshot(ref, paths, client.fingerprint)
+        return RetroStatusReport(_statuses(paths, client, [stored]))
+    name = None if ref is None else str(ref)
+    found, skipped, older = _recent_snapshots(paths, client.fingerprint, name)
+    unpreviewed, more = _unpreviewed(paths.audit_log, name)
+    runs = _statuses(paths, client, found)
+    return RetroStatusReport(runs, tuple(skipped), unpreviewed, older + more)
 
 
 def _row(shown: RetroPreview) -> AuditRow:

@@ -10,7 +10,7 @@
 | Audit log (the only log) | [Accounts](../user-guide.md#accounts); format in [architecture](../architecture.md#state-on-disk) |
 | Detecting drift (`plan` exit codes) | [Exit codes](../user-guide.md#exit-codes) |
 | Restoring filters | [Backup and restore](../user-guide.md#backup-and-restore) |
-| A retroactive run is refused or not confirmed | [While it runs](../user-guide.md#while-it-runs) |
+| A retroactive run failed, or several overlap | [Parallel runs](../user-guide.md#parallel-runs), [Checking progress](../user-guide.md#checking-progress) |
 | Switching the Proton account behind a profile | [Accounts](../user-guide.md#accounts) |
 | Error messages | [Troubleshooting](../user-guide.md#troubleshooting) |
 | A new `proton-cli` version | [Developer guide](../developer-guide.md#a-new-proton-cli-version) |
@@ -26,8 +26,8 @@
 | User, architecture and developer guides | Written |
 | Live and two-account suites on the release commit | Passed on `38fa1ca`; repeat on the release commit |
 | TestPyPI trial | To do |
-| Version 0.1.0 and dated changelog | Done |
+| Version 0.1.0; changelog date | Version done; add the date when releasing |
 | README ready to be the PyPI page | Done; confirm the rendering in the TestPyPI trial |
 | sdist contents decided | Done |
-| A second run during an active one, checked on a real account on the release code | Accepted gap (Gate 6); check at the next real retroactive run |
+| How Proton treats overlapping runs | Observed: runs accepted while earlier ones were pending. One "another action is in progress" refusal seen, trigger unknown; handle errors when seen again |
 | Release published and verified | To do |

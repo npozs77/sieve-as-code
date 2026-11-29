@@ -336,7 +336,7 @@ Found on a real account: an order change printed both full sequences, one line e
 [Answer]: A — the user asked to fix both now and approved the change (Gate 3).
 
 ### Q37. Defect: the busy check stated what it could not know
-Found on a real account. During a run started by another tool the preview said `ready`. A confirmed second attempt got no answer, and the next preview then reported that attempt as an earlier run in progress, because its snapshot is saved before the call (it would have blocked the filter for up to 24 hours had nothing else been running). `proton-cli` offers no "is a run active" query, so neither verdict of Q34 can be known. What does the tool report?
+Found on a real account. During a run started outside this tool the preview said `ready`. A confirmed second attempt got no answer, and the next preview then reported that attempt as an earlier run in progress, because its snapshot is saved before the call (it would have blocked the filter for up to 24 hours had nothing else been running). `proton-cli` offers no "is a run active" query, so neither verdict of Q34 can be known. What does the tool report?
 - A) Recorded facts only: no verdict and no blocking; the preview says it cannot be known, shows the last attempt's recorded result (accepted, refused, not confirmed, not recorded) with how many of its messages still match, and points to `retroactive-status`
 - B) Keep the check and delete the snapshot after a refusal
 - C) Remove the feature, keeping only the error messages
@@ -344,3 +344,22 @@ Found on a real account. During a run started by another tool the preview said `
 [Suggested]: A
 [Justification]: A clear refusal is only one way an attempt fails; after a timeout the outcome is unknown, so B still guesses. Proton is the one that knows whether it accepts a run. Replaces the choice of Q34.
 [Answer]: A — the user asked to keep to what is known and approved the change (Gate 3).
+
+### Q38. Parallel retroactive runs
+Observed on a real account: retroactive runs ran in parallel, and runs were accepted while earlier ones still had messages pending, so the expectation in Q34 and Q37 that Proton refuses a second run is withdrawn; one refusal was seen once, with an unknown trigger. A second run of the same filter listed the first one's pending messages again, there with fewer actions each, and only the latest run's status was reachable without naming a snapshot. How does the tool handle runs?
+- A) Parallel runs are normal and an accepted run is assumed to finish. The preview leaves out each action an accepted earlier run of the filter still has pending; snapshots keep the planned actions; status covers every saved run. A run with nothing new stays possible. No special handling of errors until they are seen again
+- B) The same, excluding whole messages by id
+- C) Keep one tracked run
+
+[Suggested]: A
+[Justification]: Excluding by id hides an action added to the filter between two runs. Blocking a run with nothing new would trap the user behind a stalled one. `filters apply` always runs the whole filter, so exclusion changes only what is shown and tracked. Replaces Q37 where it speaks of a refusal; its no-verdict choice stands.
+[Answer]: A — the user asked for the redesign and approved the change (Gate 3).
+
+### Q39. Which runs does status list?
+With several runs saved, listing all of them buries the current ones; a run of a filter the preview cannot evaluate saves no snapshot and was not listed at all; and a filter using `return` outside the spam guard, seen on a real account, was not previewable. What does `retroactive-status` show?
+- A) Runs of the last 24 hours, all or one filter's, numbered, with a number prompt on a terminal; a snapshot name opens any run. Runs without a preview come from the audit log with unknown progress. The preview supports `return`, which in one filter evaluated alone ends it as `stop` does
+- B) Every saved snapshot
+
+[Suggested]: A
+[Justification]: Runs older than a day are rarely checked. The audit log is the only record of an unpreviewed run. Preview coverage (Q38) keeps no 24-hour limit, or a run unfinished after a day would stop counting.
+[Answer]: A — the user asked for the filter, the 24-hour list and the choice, and approved the change (Gate 3).

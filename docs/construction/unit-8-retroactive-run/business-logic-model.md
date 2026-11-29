@@ -8,7 +8,7 @@
 
 ## Primary Workflows
 
-### Workflow 1: Preview (shared by `preview`, `run`, `status`)
+### Workflow 1: Preview (shared by `preview` and `run`)
 
 ```
 AccountPaths, ProtonClient, name
@@ -30,6 +30,8 @@ AccountPaths, ProtonClient, name
     ▼
 [6] declared_differs via load_local                 (BR-15)
     ▼
+[7] remove actions accepted earlier runs cover      (BR-31)
+    ▼
 RetroPreview
 ```
 
@@ -40,7 +42,7 @@ name, confirmed_name, reason
     │
     ▼
 [1] Workflow 1                                       (BR-17)
-[2] previewable and no entries? → ok, started=False  (BR-17)
+[2] previewable, no entries, nothing covered? → ok, started=False  (BR-17)
 [3] confirmed_name == name and reason not blank?     (BR-18)
     │        └─[no] audit check `refused`; RetroReport(refused=True)
     ▼
@@ -50,7 +52,7 @@ name, confirmed_name, reason
 [5] client.apply_retroactively(live_id)              (BR-22)
     │        └─[ClientError] report.failed
     ▼
-[6] audit write `started` / `failed`                 (BR-23)
+[6] audit write `started` / `failed` with result       (BR-23)
 [7] prune snapshots older than 10 days; audit `prune`(BR-24)
     ▼
 RetroReport
@@ -58,7 +60,7 @@ RetroReport
 
 ### Workflow 3: Status
 
-`read snapshot (BR-26)` → `Workflow 1 for snapshot.filter` → `compare ids (BR-27)` → `RetroStatus`.
+one snapshot, or the recent ones of a filter or all (BR-26), plus recent unpreviewed runs (BR-33) → if any snapshot: one `discover` and one mailbox read → per run, saved actions against the mailbox (BR-27) → `RetroStatusReport`.
 
 ### Workflow 4: Audit all
 
@@ -71,7 +73,7 @@ RetroReport
 ```
 script    := { require } [ guard ] { require | command }
 guard     := Proton spam guard, exact shape (BR-30); skipped, no effect
-command   := if-chain | "stop" | fileinto | flagcmd | expire
+command   := if-chain | "stop" | "return" | fileinto | flagcmd | expire
 if-chain  := "if" test block { "elsif" test block } [ "else" block ]
 test      := "true" | "false" | "not" test | ("allof"|"anyof") "(" test {"," test} ")"
            | ("address"|"header") [":is"|":contains"|":matches"] [addrpart]
@@ -113,11 +115,9 @@ RetroPreview (frozen)
   filter: str; previewable: bool; reason: str | None
   approximate: bool; entries: tuple[Entry, ...]
   spam_excluded: int; declared_differs: bool
-  last_attempt: LastAttempt | None = None        — BR-31
+  covered: int = 0; earlier: tuple[EarlierRun, ...] = ()   — BR-31
 
-LastAttempt (frozen)                             — BR-31
-  filter: str; started: datetime; matching: int
-  result: Literal["accepted", "refused", "unconfirmed"] | None
+EarlierRun (frozen): snapshot: Path; started: datetime; pending: int
 
 RetroReport (frozen)
   preview: RetroPreview; refused: bool = False; started: bool = False
@@ -125,17 +125,24 @@ RetroReport (frozen)
   audit_error: str | None = None; prune_error: str | None = None
   ok: property                                   — BR-25
 
-Unexpected (frozen): message_id: str; reason: Literal["new", "gone"]
-RetroStatus (frozen)
-  filter: str; snapshot: Path; done: int
-  pending: tuple[Entry, ...]; unexpected: tuple[Unexpected, ...]
-  script_changed: bool
+RetroStatus (frozen)                             — one run, BR-27
+  filter: str; snapshot: Path; started: datetime | None
+  result: Literal["accepted", "failed"] | None
+  done: int; pending: tuple[Entry, ...]
+  gone: tuple[str, ...]; unchecked: tuple[str, ...]
+  expiry_unchecked: bool; script_changed: bool
+
+SkippedSnapshot (frozen): snapshot: Path; reason: str
+UnpreviewedRun (frozen): filter: str; started: datetime; result; reason: str   — BR-33
+RetroStatusReport (frozen)
+  runs: tuple[RetroStatus, ...]; skipped: tuple[SkippedSnapshot, ...]
+  unpreviewed: tuple[UnpreviewedRun, ...]; older: int
 
 AuditRow (frozen): name: str; changes: int | None; note: str | None
 RetroAudit (frozen): rows: tuple[AuditRow, ...]
 ```
 
-Functions: `compile_script(script) -> CompiledScript`, `evaluate(compiled, message) -> Outcome`; `preview(paths, client, name) -> RetroPreview`, `run(paths, client, name, confirmed_name, reason) -> RetroReport`, `status(paths, client, ref=None) -> RetroStatus`, `audit_all(paths, client) -> RetroAudit`. `compile_script` is separate from `evaluate` so a script is parsed once for thousands of messages. Snapshot writing reuses Unit 5's checksum and exclusive create. Class-free.
+Functions: `compile_script(script) -> CompiledScript`, `evaluate(compiled, message) -> Outcome`; `preview(paths, client, name) -> RetroPreview`, `run(paths, client, name, confirmed_name, reason) -> RetroReport`, `status(paths, client, ref=None) -> RetroStatusReport`, `audit_all(paths, client) -> RetroAudit`. `compile_script` is separate from `evaluate` so a script is parsed once for thousands of messages. Snapshot writing reuses Unit 5's checksum and exclusive create. Class-free.
 
 ---
 
@@ -168,7 +175,7 @@ Functions: `compile_script(script) -> CompiledScript`, `evaluate(compiled, messa
 - `size :over 1M` → not previewable, reason `size at line 3`; typed confirmation still runs it, no snapshot (BR-11, BR-19).
 - `fileinto "Nowhere"` with no such folder or label → not previewable naming `Nowhere` (BR-9).
 - Typed name `newsletters` for `Newsletters` → refused (BR-18).
-- Status right after a run: 35 pending while Proton works, then 0 pending / 35 done; a mail that arrived since and matches → `unexpected: new`; a deleted one → `gone` (BR-27).
+- Status right after a run: 35 pending while Proton works, then 0 pending / 35 done; a deleted message → `gone`; mail that arrived since is in no run (BR-27).
 - Filter edited after the run → `script_changed` true (BR-27).
 - Declared differs from live → warning in the preview, run uses live (BR-15).
 

@@ -219,6 +219,7 @@ class _Parser:
         handlers: dict[str, Callable[[], _Command]] = {
             "require": self._require,
             "stop": self._stop,
+            "return": self._stop,  # BR-6: the same for one filter on its own
             "fileinto": self._fileinto,
             "expire": self._expire,
         }

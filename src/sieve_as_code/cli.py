@@ -13,7 +13,14 @@ from sieve_as_code._importer import ImportReport
 from sieve_as_code._model import SieveAsCodeError, ValidationError
 from sieve_as_code._plan import PlanEntry, PlanResult, Reorder
 from sieve_as_code._restore import RestoreReport
-from sieve_as_code._retroactive import RetroPreview, RetroReport
+from sieve_as_code._retroactive import (
+    RetroPreview,
+    RetroReport,
+    RetroStatus,
+    RetroStatusReport,
+    UnpreviewedRun,
+    is_snapshot_ref,
+)
 from sieve_as_code._settings import account_paths, resolve_account
 
 Handler = Callable[[argparse.Namespace], int]
@@ -128,11 +135,34 @@ def _restore_lines(report: RestoreReport) -> list[str]:
     return lines
 
 
+_RESULTS = {"accepted": "accepted", "failed": "failed", None: "result not recorded"}
+
+
+def _covered_lines(preview: RetroPreview) -> list[str]:
+    """BR-9: what earlier runs of the filter still cover."""
+    if not preview.earlier:
+        return []
+    lines = []
+    if preview.covered:
+        lines.append(f"{preview.covered} more are fully covered by earlier runs")
+    lines += [
+        f"  earlier run {run.started:%Y-%m-%d %H:%M} UTC  accepted, "
+        f"{run.pending} still pending  ({run.snapshot.name})"
+        for run in preview.earlier
+    ]
+    lines.append("note: the run still applies the whole filter to all your mail")
+    if preview.covered and not preview.entries:
+        lines.append("nothing new; you can still run the filter")
+    return lines
+
+
 def _preview_lines(preview: RetroPreview) -> list[str]:
     """BR-9, BR-11: what the run would change; entries as FR-RETRO.1 requires."""
     if not preview.previewable:
         return [f"{preview.filter}: not previewable: {preview.reason}"]
-    lines = [f"{preview.filter}: {len(preview.entries)} messages would change"]
+    what = "with new changes" if preview.earlier else "would change"
+    lines = [f"{preview.filter}: {len(preview.entries)} messages {what}"]
+    lines += _covered_lines(preview)
     if preview.approximate:
         lines.append("note: recipient matches rely on Proton's search (approximate)")
     if preview.declared_differs:
@@ -266,34 +296,6 @@ def _ask(prompt: str) -> str:
         return ""
 
 
-_ATTEMPT_RESULTS = {
-    "accepted": "accepted by Proton",
-    "refused": "refused by Proton, not started",
-    "unconfirmed": "not confirmed by Proton; it may or may not have started",
-    None: "result not recorded",
-}
-
-
-def _earlier_run_lines(preview: RetroPreview) -> list[str]:
-    """BR-9: only what is recorded about earlier runs; no verdict on Proton."""
-    lines = [
-        "Proton can't tell us whether a run is active. If one is, we expect Proton "
-        "to refuse this one."
-    ]
-    last = preview.last_attempt
-    if last:
-        lines += [
-            f"Last attempt from this tool: {last.filter!r}, "
-            f"{last.started:%Y-%m-%d %H:%M} UTC, {_ATTEMPT_RESULTS[last.result]}.",
-            f"{last.matching} of its messages still match.",
-        ]
-    lines.append(
-        "To see what is still pending, run `retroactive-status`. It only follows "
-        "runs started by this tool."
-    )
-    return lines
-
-
 def _apply_retroactive(args: argparse.Namespace) -> int:
     """BR-9: preview, typed confirmation, run."""
     preview = api.retroactive_preview(args.name, account=args.account)
@@ -301,8 +303,12 @@ def _apply_retroactive(args: argparse.Namespace) -> int:
         f"Preview of `apply-retroactive {args.name}`: the existing messages this "
         "filter would change. Read-only; nothing runs until you confirm."
     )
-    _show(args, [intro, *_earlier_run_lines(preview), *_preview_lines(preview)])
-    if preview.previewable and not preview.entries:
+    unknown = (
+        "Proton can't tell us whether a run is active; `retroactive-status` lists "
+        "this tool's recent runs."
+    )
+    _show(args, [intro, unknown, *_preview_lines(preview)])
+    if preview.previewable and not preview.entries and not preview.covered:
         print("nothing to do")
         return 0
     who = _identity(args.account)
@@ -317,21 +323,99 @@ def _apply_retroactive(args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
-def _retroactive_status(args: argparse.Namespace) -> int:
-    """BR-7: pending and unexpected messages are output."""
-    status = api.retroactive_status(args.snapshot, account=args.account)
-    lines = [
-        f"{status.filter}: done {status.done}, pending {len(status.pending)}, "
-        f"unexpected {len(status.unexpected)}"
-    ]
-    if status.script_changed:
-        lines.append("note: the filter script changed since the run")
+def _summary(run: RetroStatus) -> str:
+    """BR-9: one run on one line."""
+    started = f"{run.started:%Y-%m-%d %H:%M} UTC" if run.started else "start unknown"
+    counts = f"{run.done} done, {len(run.pending)} pending"
+    if run.gone:
+        counts += f", {len(run.gone)} gone"
+    if run.unchecked:
+        counts += f", {len(run.unchecked)} cannot be checked"
+    return f"{started}  {run.filter}  {_RESULTS[run.result]}  {counts}"
+
+
+def _detail_lines(run: RetroStatus) -> list[str]:
+    """BR-9: one run with its messages."""
+    lines = [_summary(run)]
+    if run.script_changed:
+        lines.append("note: the filter script changed or the filter is gone")
     lines += [
-        f"  pending {e.message_id}  {e.date}  {e.sender}  {e.subject}"
-        for e in status.pending
+        f"  pending {e.message_id}  {e.date}  {e.sender}  {e.subject}  "
+        f"{', '.join(e.actions)}"
+        for e in run.pending
     ]
-    lines += [f"  unexpected {u.message_id}: {u.reason}" for u in status.unexpected]
-    _show(args, lines)
+    lines += [f"  gone {key}" for key in run.gone]
+    lines += [f"  cannot be checked {key}" for key in run.unchecked]
+    return lines
+
+
+def _unpreviewed_summary(run: UnpreviewedRun) -> str:
+    return (
+        f"{run.started:%Y-%m-%d %H:%M} UTC  {run.filter}  {_RESULTS[run.result]}  "
+        "progress unknown (no preview)"
+    )
+
+
+def _run_list(report: RetroStatusReport) -> list[tuple[str, list[str]]]:
+    """BR-20: each listed run's line and its details, oldest first."""
+    rows = [
+        (run.started, f"{_summary(run)}  {run.snapshot.name}", _detail_lines(run))
+        for run in report.runs
+    ]
+    for item in report.unpreviewed:
+        line = _unpreviewed_summary(item)
+        detail = [line, f"reason given: {item.reason}", "no snapshot was saved"]
+        rows.append((item.started, f"{line}  -", detail))
+    rows.sort(key=lambda row: (row[0] is None, str(row[0])))
+    return [(line, detail) for _, line, detail in rows]
+
+
+def _list_lines(
+    report: RetroStatusReport, name: str | None, rows: list[tuple[str, list[str]]]
+) -> list[str]:
+    """BR-20: the numbered list."""
+    of = f" of {name!r}" if name else ""
+    if rows:
+        lines = [f"runs{of} started in the last 24 hours:"]
+        lines += [f"{number}  {line}" for number, (line, _) in enumerate(rows, 1)]
+    else:
+        lines = [f"no runs{of} in the last 24 hours"]
+    lines += [f"not trackable: {item.reason}" for item in report.skipped]
+    if report.older:
+        lines.append(f"{report.older} older runs not shown")
+    return lines
+
+
+def _expiry_lines(report: RetroStatusReport) -> list[str]:
+    if any(run.expiry_unchecked for run in report.runs):
+        return ["note: expiry cannot be checked from the mailbox listing"]
+    return []
+
+
+def _chosen(rows: list[tuple[str, list[str]]]) -> list[str]:
+    """BR-20: on a terminal, the details of the number typed, if any."""
+    if not rows or not sys.stdin.isatty():
+        return []
+    answer = _ask("Number for details (Enter to finish): ").strip()
+    if not answer:
+        return []
+    numbers = {str(number): detail for number, (_, detail) in enumerate(rows, 1)}
+    if answer not in numbers:
+        raise ValidationError(f"no run number {answer!r} in the list")
+    return numbers[answer]
+
+
+def _retroactive_status(args: argparse.Namespace) -> int:
+    """BR-7: pending messages are output."""
+    report = api.retroactive_status(args.ref, account=args.account)
+    if args.ref is not None and is_snapshot_ref(args.ref):
+        lines = [line for run in report.runs for line in _detail_lines(run)]
+        _show(args, [*lines, *_expiry_lines(report)])
+        return 0
+    rows = _run_list(report)
+    _show(args, [*_list_lines(report, args.ref, rows), *_expiry_lines(report)])
+    for line in _chosen(rows):
+        print(line)
     return 0
 
 
@@ -381,8 +465,13 @@ def _add_commands(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     p.add_argument("backup", nargs="?", help="path or name; default: latest")
     p = add("apply-retroactive", _apply_retroactive, "run a filter on existing mail")
     p.add_argument("name")
-    p = add("retroactive-status", _retroactive_status, "compare with a run's snapshot")
-    p.add_argument("snapshot", nargs="?", help="path or name; default: latest")
+    p = add("retroactive-status", _retroactive_status, "progress of saved runs")
+    p.add_argument(
+        "ref",
+        nargs="?",
+        metavar="FILTER|SNAPSHOT",
+        help="a filter's recent runs, or one snapshot; default: all recent runs",
+    )
     add("retroactive-audit", _retroactive_audit, "count messages each filter changes")
     for name in ("apply", "restore"):
         sub.choices[name].add_argument(

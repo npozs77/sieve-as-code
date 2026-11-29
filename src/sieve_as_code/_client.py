@@ -18,13 +18,6 @@ TESTED_MINIMUM = (4, 3, 0)  # NFR-REL.3
 _TIMEOUT_SECONDS = 30
 _MESSAGES_TIMEOUT_SECONDS = 120
 _STDERR_LIMIT = 200
-_NO_ANSWER = "gave no answer within"
-_REFUSED_MARKER = "Another action is currently in progress"  # Unit 8 BR-32
-_REFUSED_MESSAGE = (
-    "Proton refused: another action is in progress on this mailbox, so this was "
-    "not started (a retroactive run may take hours, depending on your mailbox size "
-    "and Proton's servers); try again later"
-)
 _SETTINGS = ("mail", "settings")
 _FILTERS = _SETTINGS + ("filters",)
 
@@ -139,7 +132,7 @@ def _spawn(
             "proton binary"
         ) from None
     except subprocess.TimeoutExpired:
-        raise ClientError(f"`{argv[0]}` {_NO_ANSWER} {timeout}s") from None
+        raise ClientError(f"`{argv[0]}` gave no answer within {timeout}s") from None
     except OSError as exc:
         raise ClientError(f"cannot run `{argv[0]}`: {exc.strerror or exc}") from None
 
@@ -218,8 +211,6 @@ class ProtonClient:
         result = _spawn([*argv, *path, *args], stdin, timeout)
         if result.returncode == 0:
             return result.stdout
-        if _REFUSED_MARKER in result.stderr:
-            raise ClientError(_REFUSED_MESSAGE, result.returncode, refused=True)
         command = " ".join(path)
         if result.returncode == 2:
             hint = (
@@ -346,22 +337,8 @@ class ProtonClient:
         )
 
     def apply_retroactively(self, live_id: str) -> None:
-        """Start `filters apply` for one filter and return; nothing is polled. BR-21.
-
-        Only Proton's refusal proves that nothing started; any other failure
-        says the outcome is unknown (Unit 8 BR-32).
-        """
-        try:
-            self._run(_FILTERS + ("apply",), live_id)
-        except ClientError as exc:
-            if exc.refused:
-                raise
-            message = str(exc)
-            if exc.exit_code is None and _NO_ANSWER in message:
-                message = f"Proton gave no answer within {_TIMEOUT_SECONDS}s"
-            raise ClientError(
-                f"{message}; the run may or may not have started", exc.exit_code
-            ) from None
+        """Start `filters apply` for one filter and return; nothing is polled. BR-21."""
+        self._run(_FILTERS + ("apply",), live_id)
 
 
 def connect(paths: AccountPaths) -> ProtonClient:

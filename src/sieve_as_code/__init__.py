@@ -38,13 +38,15 @@ from sieve_as_code._plan import Flag, MissingTarget, PlanEntry, PlanResult, Reor
 from sieve_as_code._restore import RestoreReport
 from sieve_as_code._retroactive import (
     AuditRow,
+    EarlierRun,
     Entry,
-    LastAttempt,
     RetroAudit,
     RetroPreview,
     RetroReport,
     RetroStatus,
-    Unexpected,
+    RetroStatusReport,
+    SkippedSnapshot,
+    UnpreviewedRun,
 )
 from sieve_as_code._settings import (
     AccountPaths,
@@ -62,6 +64,7 @@ __all__ = [
     "AuditRow",
     "BackupError",
     "ClientError",
+    "EarlierRun",
     "Entry",
     "FailedAction",
     "Filter",
@@ -69,7 +72,6 @@ __all__ = [
     "FilterSet",
     "Flag",
     "ImportReport",
-    "LastAttempt",
     "MissingTarget",
     "PlanEntry",
     "PlanResult",
@@ -80,9 +82,11 @@ __all__ = [
     "RetroPreview",
     "RetroReport",
     "RetroStatus",
+    "RetroStatusReport",
     "SieveAsCodeError",
+    "SkippedSnapshot",
     "Snapshot",
-    "Unexpected",
+    "UnpreviewedRun",
     "ValidationError",
     "__version__",
     "apply",
@@ -209,8 +213,11 @@ def apply_retroactive(
 
 def retroactive_status(
     ref: str | Path | None = None, *, account: str | None = None
-) -> RetroStatus:
-    """Compare the current preview with a retroactive snapshot (default: latest)."""
+) -> RetroStatusReport:
+    """Progress of one snapshot's run, or the last 24 hours' runs.
+
+    `ref` is a snapshot, a filter name to list only its runs, or None for all.
+    """
     paths, client = _session(account)
     return _retroactive.status(paths, client, ref)
 

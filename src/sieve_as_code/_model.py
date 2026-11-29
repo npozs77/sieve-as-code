@@ -15,15 +15,11 @@ class ClientError(SieveAsCodeError):
     """`proton` could not be run, refused a command, or answered unexpectedly.
 
     `exit_code` is the process exit code, or None when no process answered.
-    `refused` is true when Proton said it did not start the action (Unit 8 BR-32).
     """
 
-    def __init__(
-        self, message: str, exit_code: int | None = None, refused: bool = False
-    ) -> None:
+    def __init__(self, message: str, exit_code: int | None = None) -> None:
         super().__init__(message)
         self.exit_code = exit_code
-        self.refused = refused
 
 
 class BackupError(SieveAsCodeError):

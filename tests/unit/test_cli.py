@@ -360,7 +360,7 @@ def test_apply_retroactive_runs_after_the_exact_name_and_a_reason(
     prompts = typed("mine", "tidy up")
     code, out, _ = run("apply-retroactive", "mine")
     assert "Preview of `apply-retroactive mine`" in out and "Read-only" in out
-    assert "Proton can't tell us whether a run is active." in out
+    assert "Proton can't tell us whether a run is active" in out
     assert code == 0 and "mine: 1 messages would change" in out
     assert "started:" in out and "move: Archive" in out
     assert "account work (fingerprint " in out
@@ -431,21 +431,116 @@ def test_apply_retroactive_reports_a_failed_start(
 
 def test_retroactive_status_and_audit_print_and_exit_zero(
     run: Any, env: AccountPaths, fake_proton: FakeProton, typed: Any
-) -> None:  # BR-7
+) -> None:  # BR-7, BR-20
+    fake_proton.add_filter("mine", MOVE)
+    fake_proton.add_filter("big", "if size :over 1M { keep; }")
+    message(fake_proton)
+    assert "no runs in the last 24 hours" in run("retroactive-status")[1]
+    typed("mine", "r")
+    run("apply-retroactive", "mine")
+    typed("big", "needed")
+    run("apply-retroactive", "big")
+    code, out, _ = run("retroactive-status")
+    [snapshot] = sorted(env.retroactive_dir.glob("*.json"))
+    assert code == 0 and "runs started in the last 24 hours:" in out
+    first, second = [x for x in out.splitlines() if x[:2] in ("1 ", "2 ")]
+    assert "mine  accepted  0 done, 1 pending  " + snapshot.name in first
+    assert "big  accepted  progress unknown (no preview)  -" in second
+    assert "pending m1" not in out and "expiry" not in out
+    only = run("retroactive-status", "big")[1]
+    assert "runs of 'big' started" in only and "mine" not in only
+    assert "no runs of 'x' in the last 24 hours" in run("retroactive-status", "x")[1]
+    (env.retroactive_dir / "20200101T000000000000Z.json").write_text("junk")
+    assert "not trackable" not in run("retroactive-status")[1]
+    (env.retroactive_dir / "odd.json").write_text("junk")
+    assert "not trackable: " in run("retroactive-status")[1]
+    message(fake_proton, "m2")
+    fake_proton.filters[0]["sieve"] = MOVE + "stop;"
+    out = run("retroactive-status", snapshot.name)[1]
+    assert "pending m1" in out and "move: Archive" in out and "m2" not in out
+    assert "the filter script changed or the filter is gone" in out
+    old = snapshot.with_name("20200102T000000000000Z.json")
+    snapshot.rename(old)
+    assert "1 older runs not shown" in run("retroactive-status", "mine")[1]
+    code, out, _ = run("retroactive-audit")
+    assert code == 0 and "mine: 2" in out and "big: not previewable" in out
+
+
+@pytest.mark.parametrize(
+    ("answer", "code", "expected"),
+    [
+        ("1", 0, "  pending m1"),
+        ("2", 0, "reason given: needed"),
+        ("", 0, ""),
+        ("3", 2, "no run number '3'"),
+        ("one", 2, "no run number 'one'"),
+    ],
+)
+def test_a_terminal_offers_the_listed_runs_by_number(
+    run: Any,
+    env: AccountPaths,
+    fake_proton: FakeProton,
+    typed: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    answer: str,
+    code: int,
+    expected: str,
+) -> None:  # BR-20
     fake_proton.add_filter("mine", MOVE)
     fake_proton.add_filter("big", "if size :over 1M { keep; }")
     message(fake_proton)
     typed("mine", "r")
     run("apply-retroactive", "mine")
-    code, out, _ = run("retroactive-status")
-    assert code == 0 and "mine: done 0, pending 1, unexpected 0" in out
+    typed("big", "needed")
+    run("apply-retroactive", "big")
+    prompts = typed(answer)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    result, out, err = run("retroactive-status")
+    assert result == code and expected in out + err
+    assert prompts == ["Number for details (Enter to finish): "]
+    if not answer:
+        assert "pending m1" not in out and "reason given" not in out
+
+
+def test_without_a_terminal_the_list_never_waits(
+    run: Any,
+    env: AccountPaths,
+    fake_proton: FakeProton,
+    typed: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # BR-20
+    fake_proton.add_filter("mine", MOVE)
+    message(fake_proton)
+    typed("mine", "r")
+    run("apply-retroactive", "mine")
+    prompts = typed()
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    assert run("retroactive-status")[0] == 0 and prompts == []
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    assert run("retroactive-status", "nobody")[0] == 0 and prompts == []
+
+
+def test_retroactive_status_shows_gone_unchecked_and_the_expiry_note(
+    run: Any, env: AccountPaths, fake_proton: FakeProton, typed: Any
+) -> None:  # BR-9
+    fake_proton.folders.append({"id": "F9", "name": "Old", "path": "Old"})
+    expiring = (
+        'require ["fileinto", "vnd.proton.expire"];\n'
+        'fileinto "Old"; expire "day" "9";'
+    )
+    fake_proton.add_filter("mine", expiring)
+    message(fake_proton, "m1")
     message(fake_proton, "m2")
-    fake_proton.filters[0]["sieve"] = MOVE + "stop;"
+    typed("mine", "r")
+    run("apply-retroactive", "mine")
+    fake_proton.folders.clear()
+    fake_proton.messages.pop()
     out = run("retroactive-status")[1]
-    assert "pending m1" in out and "unexpected m2: new" in out
-    assert "the filter script changed" in out
-    code, out, _ = run("retroactive-audit")
-    assert code == 0 and "mine: 2" in out and "big: not previewable" in out
+    assert "0 done, 0 pending, 1 gone, 1 cannot be checked" in out
+    assert "note: expiry cannot be checked" in out
+    [snapshot] = sorted(env.retroactive_dir.glob("*.json"))
+    out = run("retroactive-status", snapshot.name)[1]
+    assert "  gone m2" in out and "  cannot be checked m1" in out
 
 
 def test_plain_errors_name_the_problem_and_exit_one(
@@ -583,19 +678,26 @@ def test_apply_plan_names_what_happens_to_a_live_only_filter(
     assert writes(fake_proton) == []
 
 
-def test_a_last_attempt_is_shown_and_never_stops_the_prompt(
+def test_the_preview_shows_what_earlier_runs_cover_and_still_asks(
     run: Any, env: AccountPaths, fake_proton: FakeProton, typed: Any
 ) -> None:  # BR-9, BR-31
     fake_proton.add_filter("mine", MOVE)
     message(fake_proton)
     typed("mine", "first run")
     out = run("apply-retroactive", "mine")[1]
-    assert "Proton can't tell us whether a run is active." in out
-    assert "Last attempt" not in out and "`retroactive-status`" in out
-    typed("mine", "second run")
+    assert "Proton can't tell us whether a run is active" in out
+    assert "mine: 1 messages would change" in out and "earlier run" not in out
+    prompts = typed("mine", "second run")
     code, out, _ = run("apply-retroactive", "mine")
-    assert code == 0
-    assert "Last attempt from this tool: 'mine', " in out
-    assert "UTC, accepted by Proton." in out and "1 of its messages still match" in out
-    assert "ready" not in out and "BUSY" not in out
-    assert len([c for c in fake_proton.calls if c.verb == "apply"]) == 2
+    assert code == 0 and prompts
+    assert "mine: 0 messages with new changes" in out
+    assert "1 more are fully covered by earlier runs" in out
+    assert "accepted, 1 still pending  (" in out
+    assert "the run still applies the whole filter to all your mail" in out
+    assert "nothing new; you can still run the filter" in out
+    assert "nothing to do" not in out and "refuse" not in out.lower()
+    message(fake_proton, "m2")
+    typed("mine", "third run")
+    out = run("apply-retroactive", "mine")[1]
+    assert "mine: 1 messages with new changes" in out and "nothing new" not in out
+    assert len([c for c in fake_proton.calls if c.verb == "apply"]) == 3

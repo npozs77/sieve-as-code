@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com). Semver, provisional until 1.0: the 0.x API and CLI options may still change, with an entry here.
 
-## 0.1.0 - 2026-11-28
+## 0.1.0 - Unreleased
 
 First release.
 
@@ -17,8 +17,8 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - `backup [--keep-days N] [--keep-last N]`: snapshot the live filters on demand; writes nothing when live state equals the latest snapshot. Optional pruning by newest N and/or age, from the flags or `SIEVE_AS_CODE_KEEP_LAST` and `SIEVE_AS_CODE_KEEP_DAYS`; the newest snapshot is never removed.
 - `backup-diff A B`: the plan-style difference between two snapshots.
 - `restore [BACKUP] [--yes]`: returns live filters to a snapshot (default: latest). Takes a snapshot of the current state first and aborts if that fails, deletes filters created after the backup, re-reads live state and succeeds only when it equals the backup.
-- `apply-retroactive NAME`: runs one filter on existing mail. Prints a read-only preview first (count and, per message, date, sender, subject, location and action; Spam excluded), It says that Proton cannot report whether a run is active and, while messages of the newest snapshot still match, shows that attempt's recorded result and matching count; it never blocks on this. It requires the typed filter name and a reason. A confirmed run saves its preview as a snapshot (10-day retention) and is audit-logged with name and reason. Proton's HTTP 409 (another action in progress) is reported as refused and not started; any other failed start says the run may or may not have started.
-- `retroactive-status [SNAPSHOT]`: done, pending and unexpected messages against a run's snapshot.
+- `apply-retroactive NAME`: runs one filter on existing mail. Prints a read-only preview first (count and, per message, date, sender, subject, location and the actions that would change it; Spam excluded). Parallel runs are supported: actions that accepted earlier runs of the filter still have pending are left out and those runs named; the run still applies the whole filter and is never blocked on this. It requires the typed filter name and a reason. A confirmed run saves each message's planned actions as a snapshot (10-day retention) and is audit-logged with name, reason and result.
+- `retroactive-status [FILTER|SNAPSHOT]`: lists the runs of the last 24 hours, all or one filter's, numbered, with a number prompt on a terminal; runs without a preview show unknown progress. A snapshot name shows one run of any age with its messages: done, pending, gone and what cannot be checked (expiry is never verifiable), against the actions the run saved.
 - `retroactive-audit`: per enabled filter, how many existing messages a run would change, with notes for approximate and not-previewable filters.
 - Every command takes `--account NAME` and prints the account and its fingerprint first. Exit codes: 0 success, 1 refused, failed or a diff remains, 2 usage or validation error, 130 interrupted.
 
@@ -40,7 +40,7 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 
 ### Retroactive preview
 
-- Evaluates `address` and `header` tests on from, to and subject, `fileinto`, the `\Seen` and `\Flagged` flags, `expire`, `stop`, and Proton's generated spam guard. Anything else is reported as not previewable, never guessed, and the typed confirmation still gates the run.
+- Evaluates `address` and `header` tests on from, to and subject, `fileinto`, the `\Seen` and `\Flagged` flags, `expire`, `stop` and `return`, and Proton's generated spam guard. Anything else is reported as not previewable, never guessed, and the typed confirmation still gates the run.
 - Recipient (`to`) tests are answered by Proton's recipient search, so those results are marked approximate; at most 10 distinct `to` addresses per filter.
 
 ### Python API
@@ -54,7 +54,7 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 
 ### Testing
 
-- 695 unit tests (including property-based tests) at 100% line coverage; `proton-cli` is faked only at its subprocess boundary.
+- 708 unit tests (including property-based tests) at 100% line coverage; `proton-cli` is faked only at its subprocess boundary.
 - Opt-in live smoke suite (`make live`, needs `SIEVE_AS_CODE_LIVE_TEST=1` and `SIEVE_AS_CODE_ACCOUNT`) using only throwaway filters named `sieve-as-code-test-*`, and opt-in two-account isolation tests (`make integration`).
 
 ### Known limitations

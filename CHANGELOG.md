@@ -29,7 +29,7 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - Account guard: each account has a fingerprint (first 12 hex characters of a SHA-256 of the Proton account id, never the email). A profile signed in to a different account stops every command, and `restore`, `backup-diff` and `retroactive-status` refuse a foreign snapshot.
 - Audit log per account: append-only JSON lines with names, counts, outcome and timestamp; never scripts, senders or subjects (the terminal plans do show scripts).
 - Scripts reach `proton-cli` on stdin only; sessions are checked before every command and nothing prompts interactively. A `proton-cli` older than the tested 4.3.0 warns on stderr and continues.
-- Error messages carry only the first line of `proton`'s diagnostic, capped at 200 characters.
+- Error messages carry only one line of `proton`'s diagnostic (its `Error:` line, else the first), capped at 200 characters. A retroactive run waits up to 120 seconds for `proton`, other commands 30 (message listings 120).
 
 ### Declared files
 

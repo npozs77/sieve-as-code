@@ -1,7 +1,5 @@
 """Live smoke tests (NFR-TEST.2); run with `make live`."""
 
-import contextlib
-
 import pytest
 import yaml
 
@@ -105,6 +103,6 @@ def test_invalid_script_is_rejected_and_leaves_no_filter(clean_account: Live) ->
     declare(clean_account, **{scratch("bad"): "frobnicate;"})
     assert cli.main(["apply", "--yes"]) == 1
     assert live_names(clean_account) == []
-    with contextlib.suppress(ClientError):
+    with pytest.raises(ClientError, match=": Error: "):  # Unit 2 BR-10
         clean_account.client.create_filter(scratch("bad"), "frobnicate;")
     assert scratch("bad") not in live_names(clean_account)

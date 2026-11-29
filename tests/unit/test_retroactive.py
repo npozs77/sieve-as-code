@@ -1109,7 +1109,7 @@ def test_a_failed_run_covers_nothing_and_shows_protons_own_error(
     break_it(fake_proton)
     report = started(fake_proton, work_account, client)
     assert report.failed is not None and report.snapshot is not None
-    assert "boom" in report.failed or "gave no answer within 30s" in report.failed
+    assert "boom" in report.failed or "gave no answer within 120s" in report.failed
     detail = audit_lines(work_account)[-1]["detail"]
     assert detail["result"] == "failed" and detail["snapshot"] == report.snapshot.name
     assert len(preview(work_account, client, "News").entries) == 3

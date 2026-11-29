@@ -179,7 +179,7 @@ Stateful fake: `tests/fake_proton.py` is extended (if it lacks it) so created, u
 | BR-6, BR-7 | Unit | order folder-parent, folder, label, create, content, enabled, live-only, reorder; scripts only on stdin; reorder ids include a just-created filter; unchanged filters get no write | `tests/unit/test_apply.py` |
 | BR-8 | Unit | nested folder creates parent first and passes its id; missing parent → `failed` | `tests/unit/test_apply.py` |
 | BR-9 | Unit | live-only → disable; `allow_delete` → delete; disabled live-only untouched | `tests/unit/test_apply.py` |
-| BR-10 | Unit | failure at each position: earlier `succeeded`, one `failed` with reason (first line, ≤200), rest `not_attempted`, no further call | `tests/unit/test_apply.py` |
+| BR-10 | Unit | failure at each position: earlier `succeeded`, one `failed` with reason (Unit 2 BR-10), rest `not_attempted`, no further call | `tests/unit/test_apply.py` |
 | BR-11 | Unit | one `write` line per action with kind, name, `exit_code` on failure; no script text or reason in the log | both |
 | BR-12 | Unit | audit write failure → report returned, `audit_error` set, rest `not_attempted` | both |
 | BR-13, idempotence | PBT | for any declared/live pair, `apply_plan(confirmed, allow_delete)` on the stateful fake then `diff` has no entry and no reorder | `tests/unit/test_apply.py` |

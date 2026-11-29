@@ -131,7 +131,7 @@ Snapshots are created exclusively with owner-only permissions, never over an exi
 | Account name escaping its directory | Names are validated before any path is built |
 | Scripts visible in the process list | They are passed on standard input |
 | Private data in logs | Audit lines omit scripts, senders and subjects; they hold names, counts and the typed reason |
-| Prompt hidden inside a subprocess | `proton` runs with `--no-input` and a timeout (30 s; 120 s for message listings) |
+| Prompt hidden inside a subprocess | `proton` runs with `--no-input` and a timeout (30 s; 120 s for message listings and retroactive applies) |
 | Misread output | Output shape is checked, and incomplete listings are rejected |
 
 Terminal output is different from the logs: plans and previews show scripts, senders and subjects.

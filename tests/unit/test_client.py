@@ -320,6 +320,29 @@ def test_stderr_first_line_is_capped_at_200_characters(
     assert "x" * 201 not in str(raised.value)
 
 
+@pytest.mark.parametrize(
+    ("stderr", "shown", "hidden"),
+    [
+        ("Warning: slow\nError: no.\nTry:   again", ": Error: no.", ("slow", "again")),
+        ("Error: one.\nError: two.", ": Error: one.", ("two",)),
+        ("Warning: slow\nsomething broke", ": Warning: slow", ("broke",)),
+        ("note\nError: " + "y" * 500, ": Error: " + "y" * 193, ("y" * 194, "note")),
+    ],
+)
+def test_the_reason_is_the_error_line_else_the_first(
+    client: ProtonClient,
+    fake_proton: FakeProton,
+    stderr: str,
+    shown: str,
+    hidden: tuple[str, ...],
+) -> None:  # BR-10, RVQ-Q43
+    fake_proton.failures["mail settings filters enable"] = (1, stderr)
+    with pytest.raises(ClientError) as raised:
+        client.enable_filter("f1")
+    assert str(raised.value).endswith(shown)
+    assert not any(text in str(raised.value) for text in hidden)
+
+
 def test_arguments_are_not_in_the_command_path(
     client: ProtonClient, fake_proton: FakeProton
 ) -> None:
@@ -416,6 +439,11 @@ def test_missing_binary_names_the_variable(
     [
         ("mail settings filters list", lambda c: c.list_filters(), 30),
         ("mail messages list", lambda c: c.list_messages(), 120),
+        (
+            "mail settings filters apply",
+            lambda c: c.apply_retroactively("f1"),
+            120,
+        ),
     ],
 )
 def test_timeout_names_the_seconds(

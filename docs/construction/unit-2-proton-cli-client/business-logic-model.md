@@ -103,7 +103,7 @@ A class (not free functions) because the binary, profile and fingerprint are sta
 | Binary missing / timeout (BR-12) | `ClientError`, `exit_code` None | Error |
 | Not signed in (BR-7) | `ClientError` with the login command | Error |
 | Wrong account (BR-9) | `ClientError`, no `proton` call after it | Error |
-| Non-zero exit (BR-10) | `ClientError` with `exit_code`, hint, first stderr line | Error |
+| Non-zero exit (BR-10) | `ClientError` with `exit_code`, hint, reason line (BR-10) | Error |
 | Unexpected output (BR-11, BR-13) | `ClientError`, stdout not echoed | Error |
 | Old, unreadable or failing version probe (BR-8) | stderr warning, continue | Warning |
 | `reorder_filters([])` (BR-18) | `ValueError` | Error |
@@ -124,7 +124,7 @@ Not audit-logged here: callers log. Session and version failures therefore leave
 | marker holds another fingerprint | `ClientError`; marker unchanged |
 | `filters list` JSON with `has_more: true` | `ClientError` |
 | script `"keep;\n# ünï 'q' \"d\""` | stdin carries it byte-identical; argv holds only `-` |
-| `filters create` exit 1 | message holds the first stderr line (≤ 200 characters), never the script; callers log `exit_code` only |
+| `filters create` exit 1 | message holds the reason line (BR-10, ≤ 200 characters), never the script; callers log `exit_code` only |
 
 ---
 
@@ -150,7 +150,7 @@ The subprocess boundary is faked once, in `tests/conftest.py` (`fake_proton`, pa
 |-------------|-----------|-----------|--------------|
 | BR-1 | Unit | argv prefix for a read and a write; version probe has no profile | `tests/unit/test_client.py` |
 | BR-2 | PBT | for any script text: stdin equals it exactly, argv contains `-` after `--sieve` and not the script; same for `update_filter` (parity) | `tests/unit/test_client.py` |
-| BR-2, BR-10 | Unit | a failing create: the message holds the first stderr line capped at 200 characters, never stdin; a longer line is cut | `tests/unit/test_client.py` |
+| BR-2, BR-10 | Unit | a failing create: the message holds the first stderr line capped at 200 characters, never stdin; a longer line is cut; an `Error:` line after a warning is the one shown | `tests/unit/test_client.py` |
 | BR-3 | Unit | no recorded call over a full method sweep contains `--dry-run` | `tests/unit/test_client.py` |
 | BR-4 | Unit | every read method and `connect` records only verbs `list`, `get`, `--version` | `tests/unit/test_client.py` |
 | BR-5 | Unit | each method makes exactly one call, `list_messages` three; a failure is not repeated | `tests/unit/test_client.py` |
@@ -162,7 +162,7 @@ The subprocess boundary is faked once, in `tests/conftest.py` (`fake_proton`, pa
 | BR-9 | Unit | marker created `0o600`/`0o700` on first use; match passes; mismatch refuses; marker unchanged after mismatch; second `connect` passes | `tests/unit/test_client.py` |
 | BR-10 | Unit | each exit code 1–7 and an unlisted one yields its hint and `exit_code` | `tests/unit/test_client.py` |
 | BR-11, BR-13 | Unit | per parser (filters list/get/create, folders, labels, messages, account): non-JSON, list instead of object, missing key, wrong type, `has_more` → `ClientError`, stdout absent from message | `tests/unit/test_client.py` |
-| BR-12 | Unit | missing binary names the variable; timeout names the seconds | `tests/unit/test_client.py` |
+| BR-12 | Unit | missing binary names the variable; timeout names the seconds: 30, or 120 for a message listing and a retroactive apply | `tests/unit/test_client.py` |
 | BR-14, BR-15 | Unit | `status` 0 → disabled, 1 → enabled; order preserved; sieve verbatim | `tests/unit/test_client.py` |
 | BR-16 | Unit | create returns `ids[0]`; `--disabled` only when `enabled=False`; empty ids → error | `tests/unit/test_client.py` |
 | BR-17 | Unit | delete argv has `--yes` before the id; update and delete work for a dash-leading id (RVQ-Q40) | `tests/unit/test_client.py` |

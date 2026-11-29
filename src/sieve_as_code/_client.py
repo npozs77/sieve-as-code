@@ -17,6 +17,7 @@ from sieve_as_code._settings import AccountPaths, proton_cli
 TESTED_MINIMUM = (4, 3, 0)  # NFR-REL.3
 _TIMEOUT_SECONDS = 30
 _MESSAGES_TIMEOUT_SECONDS = 120
+_APPLY_TIMEOUT_SECONDS = 120  # RVQ-Q43: `proton` retries a busy apply
 _STDERR_LIMIT = 200
 _SETTINGS = ("mail", "settings")
 _MESSAGE_FOLDERS = ("all", "spam", "trash")  # BR-20
@@ -120,6 +121,13 @@ def _created_id(payload: Mapping[str, Any]) -> str:
     ):
         raise ValueError("ids")
     return ids[0]
+
+
+def _reason(stderr: str) -> str:
+    """BR-10: the `Error:` line, else the first, capped; empty if there is none."""
+    lines = stderr.strip().splitlines()
+    errors = (line for line in lines if line.startswith("Error:"))
+    return next(errors, lines[0] if lines else "")[:_STDERR_LIMIT]
 
 
 def _spawn(
@@ -228,10 +236,10 @@ class ProtonClient:
             )
         else:
             hint = _HINTS.get(result.returncode, "unexpected failure")
-        lines = result.stderr.strip().splitlines()
-        reason = f": {lines[0][:_STDERR_LIMIT]}" if lines else ""
+        reason = _reason(result.stderr)
+        detail = f"{hint}: {reason}" if reason else hint
         raise ClientError(
-            f"`proton {command}` failed (exit {result.returncode}): {hint}{reason}",
+            f"`proton {command}` failed (exit {result.returncode}): {detail}",
             result.returncode,
         )
 
@@ -346,7 +354,7 @@ class ProtonClient:
 
     def apply_retroactively(self, live_id: str) -> None:
         """Start `filters apply` for one filter and return; nothing is polled. BR-21."""
-        self._run(_FILTERS + ("apply",), live_id)
+        self._run(_FILTERS + ("apply",), live_id, timeout=_APPLY_TIMEOUT_SECONDS)
 
 
 def connect(paths: AccountPaths) -> ProtonClient:

@@ -391,3 +391,12 @@ Found in a live test on a test account with `proton-cli` 5.6.0: with the account
 [Suggested]: A
 [Justification]: A compares both times as recorded and needs no tie rule. Unit 1 BR-9 asks for ISO 8601, which allows it, and older log lines still read.
 [Answer]: A — a gap, fixed in Unit 1; user: "fix what we can and obvious".
+
+### Q43. Change: the reason shown for a failure, and how long to wait for a retroactive apply
+`proton` can print a warning before its `Error:` line, and the client showed only the first line, so the warning could hide the reason. It also retries a busy `filters apply` for about a minute (from its source), longer than the client's 30 s wait; an earlier live test saw the client give up first, so the run was recorded `failed` without Proton's answer. What changes?
+- A) Show the `Error:` line, else the first line; wait up to 120 s for `filters apply` only
+- B) Show all of stderr; raise the wait for every command
+
+[Suggested]: A
+[Justification]: A keeps one capped line (NFR-SAFE.2) and slows no other command. B could print more of `proton`'s output than needed and would delay every report of a hung command. A timeout still does not show whether Proton accepted a run.
+[Answer]: A — approved (Gate 3).

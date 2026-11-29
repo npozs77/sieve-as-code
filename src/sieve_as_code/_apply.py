@@ -46,7 +46,7 @@ class Action:
 
 @dataclass(frozen=True)
 class FailedAction:
-    """The action that ended a run and the first line of `proton`'s reason."""
+    """The action that ended a run and `proton`'s reason line."""
 
     action: Action
     reason: str

@@ -95,7 +95,7 @@ Write order: folders and labels, creates, script changes, enabled changes, live-
 flowchart TD
     A["apply-retroactive NAME"] --> B["read the live filter and mailbox"]
     B --> C{"script in supported subset?"}
-    C -->|"yes"| D["evaluate each non-Spam message"]
+    C -->|"yes"| D["evaluate each message; Spam only without a returning spam guard"]
     C -->|"no"| E["not previewable"]
     D --> F{"anything to change?"}
     F -->|"no"| Z["stop"]

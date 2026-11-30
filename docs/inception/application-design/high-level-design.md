@@ -77,7 +77,7 @@ flowchart TD
     A[apply-retroactive NAME] --> B[evaluate filter over mailbox listing]
     B --> C{supported Sieve?}
     C -->|no| D[Report not previewable]
-    C -->|yes| E[Show preview, Spam excluded]
+    C -->|yes| E["Show preview; Spam only without a returning spam guard"]
     D --> F{typed name and reason match?}
     E --> F
     F -->|no| G[Refuse; audit refused]

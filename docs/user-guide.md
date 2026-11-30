@@ -190,7 +190,7 @@ A filter normally acts once, when mail arrives. `apply-retroactive NAME` runs on
 
 ### The preview
 
-Before asking for confirmation, the command lists each message that would change: date, sender, subject, current folder and the actions that would change it. Spam is left out of the preview. If nothing would change, the command stops there. Work that earlier runs still have to do is shown [separately](#parallel-runs).
+Before asking for confirmation, the command lists each message that would change: date, sender, subject, current folder and the actions that would change it. Messages in Spam are listed too, with `Spam` as their folder, unless the filter starts with [Proton's spam guard](#what-can-be-previewed) containing `return;`; then they are left out and counted. If nothing would change, the command stops there. Work that earlier runs still have to do is shown [separately](#parallel-runs).
 
 To run it, type the filter name and a reason. The reason is saved in the audit log, so leave out anything private. A confirmed run saves each previewed message ID with its planned actions, including folder and label names, as a snapshot. It is kept for at least 10 days; older ones are removed at a later run.
 
@@ -203,7 +203,7 @@ To run it, type the filter name and a reason. The reason is saved in the audit l
 | Logic | `true`, `false`, `not`, `allof`, `anyof` |
 | Tests | `address` and `header` on `from`, `to` and `subject`, with `:is` (the default), `:contains` or `:matches` |
 | Address parts | `:all`, `:localpart`, `:domain` (`address` only) |
-| Proton's spam guard | The generated block at the start of a script is ignored |
+| Proton's spam guard | The generated block at the start of a script. With `return;` the preview leaves Spam out; with an empty block, or without the guard, it includes Spam. Tested with `proton-cli` 5.6.0 on mail moved to Spam by hand, with an action that adds a star; not on mail Proton classed as spam, nor with moving or expiry actions |
 
 Limits: `to` tests cannot use `:matches` or an address part, and a filter can use at most 10 different `to` values. They are answered by Proton's own recipient search, so such previews are marked **approximate**. That search can lag behind recent moves: right after mail has moved, such a preview may list too few messages, so wait a few minutes before relying on it. Each `fileinto` target must exist.
 

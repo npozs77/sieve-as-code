@@ -32,7 +32,7 @@ Acceptance criteria cite requirement IDs; they do not restate them.
 
 | ID | Story | Acceptance |
 |---|---|---|
-| US-4.1 | As a Filter Maintainer, I want to see which existing messages a filter would touch so that I can judge the run. | Count and per-message detail, Spam excluded, unsupported Sieve reported not previewable (FR-RETRO.1, FR-RETRO.2) |
+| US-4.1 | As a Filter Maintainer, I want to see which existing messages a filter would touch so that I can judge the run. | Count and per-message detail, Spam excluded only behind a returning spam guard, unsupported Sieve reported not previewable (FR-RETRO.1, FR-RETRO.2) |
 | US-4.2 | As a Filter Maintainer, I want to type the filter name and a reason before an irreversible run so that I cannot start it by accident. | Typed confirmation; audit-logged (FR-RETRO.3) |
 | US-4.3 | As a Filter Maintainer, I want to check afterwards what the background run did so that I know it finished. | Done / pending / unexpected against the saved snapshot (FR-RETRO.4) |
 | US-4.4 | As a Filter Maintainer, I want to see the retroactive effect of all enabled filters so that I can spot surprises. | Per-filter counts and notes (FR-RETRO.5) |

@@ -168,7 +168,9 @@ def _preview_lines(preview: RetroPreview) -> list[str]:
     if preview.declared_differs:
         lines.append("warning: the declared file differs from live; the run uses live")
     if preview.spam_excluded:
-        lines.append(f"spam excluded: {preview.spam_excluded}")
+        lines.append(
+            f"spam excluded by the filter's spam guard: {preview.spam_excluded}"
+        )
     lines += [
         f"  {e.date}  {e.sender}  {e.subject}  [{e.location}]  {', '.join(e.actions)}"
         for e in preview.entries

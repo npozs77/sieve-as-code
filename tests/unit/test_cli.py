@@ -231,7 +231,7 @@ def test_renderers_show_every_part_of_a_result() -> None:  # BR-7, BR-9, BR-11
     shown = cli._preview_lines(preview)
     assert any("approximate" in line for line in shown)
     assert any("uses live" in line for line in shown)
-    assert "spam excluded: 3" in shown
+    assert "spam excluded by the filter's spam guard: 3" in shown
     report = RetroReport(preview, started=True, audit_error="x", prune_error="y")
     retro = cli._retro_lines(report)
     assert "error: audit log not written: x" in retro

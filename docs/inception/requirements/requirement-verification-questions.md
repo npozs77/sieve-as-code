@@ -400,3 +400,13 @@ Found in a live test on a test account with `proton-cli` 5.6.0: with the account
 [Suggested]: A
 [Justification]: A keeps one capped line (NFR-SAFE.2) and slows no other command. B could print more of `proton`'s output than needed and would delay every report of a hung command. A timeout still does not show whether Proton accepted a run.
 [Answer]: A — approved (Gate 3).
+
+### Q44. Change: Spam messages in the retroactive preview
+Replaces the "Spam excluded" part of Q7. Live on a test account with `proton-cli` 5.6.0, on messages moved to Spam by hand: a run of a filter without Proton's spam guard changed the Spam message, which the preview had left out; a run of a filter with the guard left it unchanged. The run cannot be cancelled. What does the preview do with Spam?
+- A) Leave it out only for a filter whose guard contains `return;`; otherwise, including a guard with an empty block, evaluate and list it
+- B) Keep leaving it out and warn that the run may change it
+- C) Always evaluate it, marking those a guard may skip
+
+[Suggested]: A
+[Justification]: A shows what the run was seen to do. An empty block stops nothing, read from the script; it was not tested live, and listing too much is the safer error. B hides which messages would change. C would save actions that a guarded run was seen not to carry out, which would then stay pending. Untested: mail that Proton itself classed as spam, and moving or expiry actions on Spam.
+[Answer]: A — approved (Gate 3).

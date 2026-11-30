@@ -33,10 +33,16 @@ from sieve_as_code._settings import AccountPaths, account_paths
 from tests.fake_proton import FakeProton
 
 FRESH = settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
-NEWS = (
-    'require ["fileinto"];\n'
-    'if address :domain "from" "news.example" { fileinto "News"; }\n'
+NEWS_RULE = 'if address :domain "from" "news.example" { fileinto "News"; }\n'
+NEWS = 'require ["fileinto"];\n' + NEWS_RULE
+_GUARD = (
+    'require ["fileinto", "include", "environment", "variables", "relational", '
+    '"comparator-i;ascii-numeric", "spamtest"];\n'
+    'if allof (environment :matches "vnd.proton.spam-threshold" "*", '
+    'spamtest :value "ge" :comparator "i;ascii-numeric" "${1}") '
 )
+RETURNING_GUARD = _GUARD + "{ return; }\n"
+EMPTY_GUARD = _GUARD + "{ }\n"
 WRITE_VERBS = {"create", "update", "delete", "enable", "disable", "reorder"}
 NOW = 1_700_000_000  # 2023-11-14 UTC
 
@@ -211,20 +217,75 @@ def test_a_failing_listing_propagates(
 # BR-4, BR-5, BR-14
 
 
-def test_spam_is_excluded_and_counted_trash_is_not(
-    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
-) -> None:
-    fake_proton.add_filter("News", NEWS)
+@pytest.mark.parametrize(
+    ("script", "listed", "excluded"),
+    [
+        (NEWS, ["spam", "trash"], 0),
+        (RETURNING_GUARD + NEWS_RULE, ["trash"], 1),
+        (EMPTY_GUARD + NEWS_RULE, ["spam", "trash"], 0),
+    ],
+    ids=["no guard", "returning guard", "empty guard"],
+)
+def test_spam_is_left_out_only_behind_a_returning_guard(
+    fake_proton: FakeProton,
+    client: ProtonClient,
+    work_account: AccountPaths,
+    script: str,
+    listed: list[str],
+    excluded: int,
+) -> None:  # BR-4, BR-5, BR-30; RVQ-Q44
+    fake_proton.add_filter("News", script)
     mail(fake_proton, "spam", labels=["5", "4"])
     mail(fake_proton, "trash", labels=["5", "3"])
     shown = preview(work_account, client, "News")
-    assert [e.message_id for e in shown.entries] == ["trash"]
-    assert shown.spam_excluded == 1
+    assert sorted(e.message_id for e in shown.entries) == listed
+    assert shown.spam_excluded == excluded
+    assert {e.location for e in shown.entries if e.message_id == "spam"} <= {"Spam"}
+    assert audit_all(work_account, client).rows[0].changes == len(listed)
+
+
+def test_an_unmatched_spam_message_is_not_listed(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-4, BR-14
+    fake_proton.add_filter("News", NEWS)
+    mail(fake_proton, "other", labels=["5", "4"], from_address="a@else.example")
+    shown = preview(work_account, client, "News")
+    assert shown.entries == () and shown.spam_excluded == 0
+
+
+@pytest.mark.parametrize(("target", "actions"), [("Archive", 1), ("Spam", 0)])
+def test_a_move_is_listed_for_spam_unless_it_is_to_spam(
+    fake_proton: FakeProton,
+    client: ProtonClient,
+    work_account: AccountPaths,
+    target: str,
+    actions: int,
+) -> None:  # BR-14, RVQ-Q44
+    fake_proton.add_filter("News", f'require "fileinto"; fileinto "{target}";')
+    mail(fake_proton, "spam", labels=["5", "4"])
+    shown = preview(work_account, client, "News")
+    assert [e.actions for e in shown.entries] == [("move: Archive",)] * actions
+
+
+def test_a_previewed_spam_message_is_tracked_like_any_other(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # BR-27, RVQ-Q44
+    fake_proton.add_filter("News", 'require "imap4flags"; addflag "\\\\Flagged";')
+    row = mail(fake_proton, "spam", labels=["5", "4"])
+    report = run(work_account, client, "News", "News", "r")
+    [before] = status(work_account, client, report.snapshot).runs
+    assert [(e.message_id, e.location) for e in before.pending] == [("spam", "Spam")]
+    row["labels"] = ["5", "4", "10"]
+    [after] = status(work_account, client, report.snapshot).runs
+    assert after.done == 1 and after.pending == () and after.gone == ()
 
 
 @pytest.mark.parametrize(
     "script",
-    [NEWS, 'if address :is "to" "me@example.org" { fileinto "News"; }'],
+    [
+        RETURNING_GUARD + NEWS_RULE,
+        'if address :is "to" "me@example.org" { fileinto "News"; }',
+    ],
 )
 def test_almost_all_mail_does_not_change_the_preview(
     fake_proton: FakeProton,
@@ -239,8 +300,10 @@ def test_almost_all_mail_does_not_change_the_preview(
     for mid in ("spam", "trash"):
         fake_proton.recipients[mid] = ["me@example.org"]
     shown = preview(work_account, client, "News")
-    assert [e.message_id for e in shown.entries] == ["trash"]
-    assert shown.spam_excluded == 1
+    guarded = script.startswith(RETURNING_GUARD)
+    expected = ["trash"] if guarded else ["spam", "trash"]
+    assert sorted(e.message_id for e in shown.entries) == expected
+    assert shown.spam_excluded == int(guarded)
 
 
 @pytest.mark.parametrize(

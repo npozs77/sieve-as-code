@@ -38,6 +38,7 @@ from sieve_as_code._sieve_eval import (
 _SPAM = "4"
 _STARRED = "10"
 _SYSTEM_FOLDERS = {
+    "4": "Spam",
     "3": "Trash",
     "6": "Archive",
     "0": "Inbox",
@@ -258,7 +259,7 @@ def _resolve(name: str, mail: _Mail) -> _Target | None:
     key = name.casefold()
     if key in _SYSTEM_TARGETS:
         folder_id = _SYSTEM_TARGETS[key]
-        return _Target("folder", folder_id, _SYSTEM_FOLDERS.get(folder_id, "Spam"))
+        return _Target("folder", folder_id, _SYSTEM_FOLDERS[folder_id])
     if key in mail.folders:
         return _Target("folder", mail.folders[key].id, mail.folders[key].path)
     if key in mail.labels:
@@ -348,7 +349,7 @@ def _build(mail: _Mail, live: Filter, differs: bool) -> RetroPreview:
     spam = 0
     listed: list[tuple[int, str, Entry]] = []
     for message in mail.messages:
-        if _SPAM in message.labels:
+        if compiled.excludes_spam and _SPAM in message.labels:
             spam += 1
             continue
         keys = frozenset(key for key, ids in found.items() if message.id in ids)

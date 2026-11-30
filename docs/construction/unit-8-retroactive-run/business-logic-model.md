@@ -2,7 +2,7 @@
 
 ## Overview
 
-`sieve_eval.py` compiles the supported Sieve subset and evaluates it against one message. `retroactive.py` builds the read-only preview of what `filters apply` would change, gates and starts the run behind a typed confirmation, saves the preview as a snapshot, reports status against a snapshot, and audits all enabled filters. Spam is excluded; unsupported Sieve is reported, never guessed. The `messages list` row fields, fixed here, are in BR-3.
+`sieve_eval.py` compiles the supported Sieve subset and evaluates it against one message. `retroactive.py` builds the read-only preview of what `filters apply` would change, gates and starts the run behind a typed confirmation, saves the preview as a snapshot, reports status against a snapshot, and audits all enabled filters. Spam is left out only behind a returning spam guard (BR-4); unsupported Sieve is reported, never guessed. The `messages list` row fields, fixed here, are in BR-3.
 
 ---
 
@@ -25,8 +25,8 @@ AccountPaths, ProtonClient, name
 [4] list_messages(); list_messages(to=KEY) per key  (BR-3, BR-10)
     │        └─[ClientError] propagates
     ▼
-[5] drop Spam; per message: location, evaluate,
-    keep when an action changes it                  (BR-4, BR-5, BR-7, BR-8, BR-12–BR-14)
+[5] drop Spam behind a returning guard; per message:
+    location, evaluate, keep when an action changes it                 (BR-4, BR-5, BR-7, BR-8, BR-12–BR-14)
     ▼
 [6] declared_differs via load_local                 (BR-15)
     ▼
@@ -72,7 +72,7 @@ one snapshot, or the recent ones of a filter or all (BR-26), plus recent unprevi
 
 ```
 script    := { require } [ guard ] { require | command }
-guard     := Proton spam guard, exact shape (BR-30); skipped, no effect
+guard     := Proton spam guard, exact shape (BR-30); skipped; with `return;` it excludes Spam (BR-4)
 command   := if-chain | "stop" | "return" | fileinto | flagcmd | expire
 if-chain  := "if" test block { "elsif" test block } [ "else" block ]
 test      := "true" | "false" | "not" test | ("allof"|"anyof") "(" test {"," test} ")"
@@ -103,6 +103,7 @@ CompiledScript (frozen)
   program: tuple[...]                            — private parse tree
   mailboxes: tuple[str, ...]                     — every fileinto target
   recipient_keys: tuple[str, ...]                — distinct `to` keys, case-folded
+  excludes_spam: bool                            — starts with a returning guard (BR-30)
 
 Outcome (frozen)                                 — evaluate() result (BR-8)
   files: tuple[str, ...]; flags: frozenset[str]; expire_days: int | None
@@ -168,7 +169,7 @@ Functions: `compile_script(script) -> CompiledScript`, `evaluate(compiled, messa
 ## Examples and Edge Cases
 
 - `if address :domain "from" "news.example" { fileinto "Newsletters"; }` with 40 inbox messages from it, 5 already in `Newsletters` → 35 entries, `move: Newsletters` (BR-14).
-- Message in Spam matching the filter → not listed, `spam_excluded` 1 (BR-4).
+- Message in Spam matching the filter → behind a returning guard: not listed, `spam_excluded` 1; otherwise, an empty-block guard included: listed with location `Spam` (BR-4, BR-30).
 - `fileinto "Newsletters"; addflag "\\Seen";` on a read message already in `Newsletters` → not listed (BR-14).
 - `expire "day" "30"` only → no message counts; the action shows on listed messages of other branches (BR-13).
 - `header :contains "to" "team@"` → one recipient search; preview `approximate` (BR-10).
@@ -207,7 +208,7 @@ Uses the stateful fake `tests/fake_proton.py` (messages, folders, labels, `to` s
 | BR-8, BR-12, BR-13 | Unit | branches, `stop`, flag arithmetic, last `expire`, duplicate targets | `tests/unit/test_sieve_eval.py` |
 | BR-1, BR-2 | Unit | other account, unknown, disabled → `ValidationError`, no call | `tests/unit/test_retroactive.py` |
 | BR-3, BR-16 | Unit | only list/get verbs; malformed row → `ClientError`; no file or audit line from preview/status | `tests/unit/test_retroactive.py` |
-| BR-4, BR-5 | Unit | Spam excluded and counted; Trash included; location per system id, custom folder, unknown; UTC date | `tests/unit/test_retroactive.py` |
+| BR-4, BR-5 | Unit | Spam excluded and counted behind a returning guard only, otherwise listed; Trash included; location per system id, custom folder, unknown; UTC date | `tests/unit/test_retroactive.py` |
 | BR-9, BR-10, BR-11 | Unit | unresolved target, `to` search per key, approximate, 11 keys, `:matches` on `to` → not previewable | `tests/unit/test_retroactive.py` |
 | BR-14 | PBT | an entry exists iff an action changes the message; previewing after applying the entries' actions to the fake yields no entry | `tests/unit/test_retroactive.py` |
 | BR-15 | Unit | declared differs warns, equal does not, undeclared does not; invalid file raises | `tests/unit/test_retroactive.py` |

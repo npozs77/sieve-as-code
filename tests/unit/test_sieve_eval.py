@@ -326,6 +326,16 @@ def test_return_ends_the_filter_as_stop_does(word: str) -> None:  # BR-6, BR-8
     assert outcome(script, subject="other").files == ("x",)
 
 
+@pytest.mark.parametrize(
+    ("guard", "excludes"),
+    [("", False), *zip(GUARDS, (True, False, True, True), strict=True)],
+)
+def test_only_a_guard_that_returns_excludes_spam(
+    guard: str, excludes: bool
+) -> None:  # BR-4, BR-30
+    assert compile_script(REQUIRE + guard + BODIES[0]).excludes_spam is excludes
+
+
 def test_a_script_of_only_the_guard_compiles_to_nothing() -> None:  # BR-30
     compiled = compile_script(REQUIRE + GUARDS[0])
     assert compiled.mailboxes == () and compiled.recipient_keys == ()

@@ -123,7 +123,7 @@ Rationale for each decision lives in `requirement-verification-questions.md` (RV
 | NFR-SAFE.3 | The audit log is append-only JSONL: timestamp, kind (`write` or `check`), outcome, detail. |
 | NFR-REL.1 | Re-running `apply` with no changes produces an empty plan and no writes. |
 | NFR-REL.2 | An active `proton-cli` session is checked before any command that calls `proton-cli`; its absence fails loudly and never prompts interactively (`--no-input`). |
-| NFR-REL.3 | `proton-cli` version: the tested range is `>=4.3.0` (the version verified at specification time), documented in the README and defined in code. Below it the tool warns on stderr (detected vs tested) and continues; newer versions run silently; an unreadable version also warns and continues. Unparseable output or a rejected command fails with a `proton-cli` error (RVQ-Q9). |
+| NFR-REL.3 | `proton-cli` version: the tested range is `>=5.7.0` (RVQ-Q45), documented in the README and defined in code. Below it the tool warns on stderr (detected vs tested) and continues; newer versions run silently; an unreadable version also warns and continues. Unparseable output or a rejected command fails with a `proton-cli` error (RVQ-Q9, RVQ-Q45). |
 | NFR-OPS.1 | Errors name the file, field or command that failed and what to do next. |
 | NFR-TEST.1 | pytest with Hypothesis for parsing, validation and plan logic; `proton-cli` is faked only at its single subprocess boundary; no live-account tests in CI. A manual smoke test against a free account is optional (RVQ-Q15, RVQ-Q18). |
 | NFR-TEST.2 | An opt-in live smoke suite (`tests/live/`, skipped unless `SIEVE_AS_CODE_LIVE_TEST=1`, run against one named account) exercises create, update, enable/disable, reorder, backup, restore, `.sieve` import and the rejection of an invalid script (exit 1, no filter left behind) using only throwaway filters named with the reserved prefix `sieve-as-code-test-`. Each test deletes what it created in a `finally` block; the suite refuses to start if it cannot list filters and never touches a filter without the prefix (RVQ-Q19). |
@@ -175,7 +175,7 @@ Rationale for each decision lives in `requirement-verification-questions.md` (RV
 | Package and CLI names | Resolved | RVQ-Q13 |
 | Python and packaging | Resolved | RVQ-Q12 |
 | Specs location | Resolved | `docs/` committed in this repo (RVQ-Q16) |
-| Tested `proton-cli` version range | Resolved | `>=4.3.0`; raise the floor only if a later release breaks compatibility |
+| Tested `proton-cli` version range | Resolved | `>=5.7.0` (RVQ-Q45) |
 | Proton per-filter size limit value | Open | Measure with the live smoke suite (NFR-TEST.2); FR-DECL.6 stays on hold until then |
 
 ---

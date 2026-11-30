@@ -1,6 +1,6 @@
 # Business Rules — Unit 2: Proton CLI client
 
-Output shapes marked ✔ were confirmed live against `proton` 4.2.3 and re-confirmed on 4.3.0 (list, get, create, delete; 2026-10-31); ? = taken from the documented text labels or exit-code table, to be confirmed by the live smoke suite (NFR-TEST.2).
+Output shapes marked ✔ were confirmed live against `proton` 4.2.3 and re-confirmed on 4.3.0 (list, get, create, delete; 2026-10-31); the live smoke suite passed on 5.7.0 (2026-11-30); ? = taken from the documented text labels or exit-code table, to be confirmed by the live smoke suite (NFR-TEST.2).
 
 | ID | Rule (condition → outcome) | Source |
 |----|----------------------------|--------|
@@ -11,7 +11,7 @@ Output shapes marked ✔ were confirmed live against `proton` 4.2.3 and re-confi
 | BR-5 | One client method is exactly one `proton` process, except `list_messages`, which runs three (BR-20); a failed command is never retried. | concept (safety defaults) |
 | BR-6 | `connect(paths)` runs, in order: version probe (BR-8), `account get` (BR-7), fingerprint check (BR-9); it returns a client only if all pass, and runs no other command before them. | NFR-REL.2, FR-ACCT.4 |
 | BR-7 | `account get` exiting 2 → `ClientError` telling the operator to run `proton --profile <account> account login`; the client never prompts. | NFR-REL.2 |
-| BR-8 | The first `x.y.z` in `--version` output is compared numerically with the tested minimum `(4, 3, 0)`. Below it → one stderr warning (detected vs tested) and continue; at or above → silent; probe fails or no `x.y.z` found → one stderr warning and continue. | NFR-REL.3 |
+| BR-8 | The first `x.y.z` in `--version` output is compared numerically with the tested minimum `(5, 7, 0)`. Below it → one stderr warning (detected vs tested) and continue; at or above → silent; probe fails or no `x.y.z` found → one stderr warning and continue. | NFR-REL.3 |
 | BR-9 | Fingerprint = first 12 hex characters of SHA-256 of the string `id` in `account get` (✔ 4.3.0: `id`, a string). First use: write it plus a newline to `account_marker`, exclusive-create, file `0o600`, directory `0o700`. Later: marker content (stripped) differs → `ClientError` naming account, both fingerprints and the marker path; nothing is overwritten. | FR-ACCT.4 |
 | BR-10 | A non-zero exit → `ClientError` carrying `exit_code`, the command path (verbs only, no arguments), a hint by code — 1 read `--help`, 2 sign in, 3 not found, 4 use the id a listing printed, 5 Proton or network trouble, check with `list` before repeating a write, 6 a confirmation policy refuses it, 7 a `proton` bug, other unexpected — and the first stderr line starting with `Error:`, else the first line, capped at 200 characters. | NFR-OPS.1, NFR-REL.3, RVQ-Q25, RVQ-Q43 |
 | BR-11 | Output that is not a JSON object with the expected keys and types → `ClientError` "unexpected proton output for `<command path>`"; stdout is never echoed. | NFR-REL.3 |

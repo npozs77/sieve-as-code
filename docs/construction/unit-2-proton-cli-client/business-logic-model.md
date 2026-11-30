@@ -116,9 +116,9 @@ Not audit-logged here: callers log. Session and version failures therefore leave
 
 | Input | Result |
 |-------|--------|
-| `--version` → `proton version 4.3.0` | silent |
-| `proton version 4.10.0` | silent (numeric, not text, comparison) |
-| `proton version 4.2.9` | warning, continue |
+| `--version` → `proton version 5.7.0` | silent |
+| `proton version 5.10.0` | silent (numeric, not text, comparison) |
+| `proton version 5.6.9` | warning, continue |
 | `--version` → `dev` | warning (unreadable), continue |
 | marker absent | created, client returned |
 | marker holds another fingerprint | `ClientError`; marker unchanged |
@@ -156,8 +156,8 @@ The subprocess boundary is faked once, in `tests/conftest.py` (`fake_proton`, pa
 | BR-5 | Unit | each method makes exactly one call, `list_messages` three; a failure is not repeated | `tests/unit/test_client.py` |
 | BR-6 | Unit | `connect` call order; on a fingerprint mismatch no further call is made | `tests/unit/test_client.py` |
 | BR-7 | Unit | exit 2 → error naming `account login` and the profile | `tests/unit/test_client.py` |
-| BR-8 | PBT | for any `(maj, min, patch)`: warning iff below `(4, 3, 0)` | `tests/unit/test_client.py` |
-| BR-8 | Unit | boundaries 4.2.9 / 4.3.0 / 4.3.1 / 4.10.0 / 5.0.0; `dev`, empty, exit 1, → warning and continue | `tests/unit/test_client.py` |
+| BR-8 | PBT | for any `(maj, min, patch)`: warning iff below `(5, 7, 0)` | `tests/unit/test_client.py` |
+| BR-8 | Unit | boundaries 5.6.9 / 5.7.0 / 5.7.1 / 5.10.0 / 6.0.0; `dev`, empty, exit 1, → warning and continue | `tests/unit/test_client.py` |
 | BR-9 | PBT | fingerprint of any id is 12 lowercase hex and equals SHA-256[:12] | `tests/unit/test_client.py` |
 | BR-9 | Unit | marker created `0o600`/`0o700` on first use; match passes; mismatch refuses; marker unchanged after mismatch; second `connect` passes | `tests/unit/test_client.py` |
 | BR-10 | Unit | each exit code 1–7 and an unlisted one yields its hint and `exit_code` | `tests/unit/test_client.py` |

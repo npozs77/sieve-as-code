@@ -410,3 +410,13 @@ Replaces the "Spam excluded" part of Q7. Live on a test account with `proton-cli
 [Suggested]: A
 [Justification]: A shows what the run was seen to do. An empty block stops nothing, read from the script; it was not tested live, and listing too much is the safer error. B hides which messages would change. C would save actions that a guarded run was seen not to carry out, which would then stay pending. Untested: mail that Proton itself classed as spam, and moving or expiry actions on Spam.
 [Answer]: A — approved (Gate 3).
+
+### Q45. Change: the tested minimum `proton-cli` version
+Replaces the version in Q9; its warn-and-continue behaviour stays. A tool that will use this library requires `proton-cli` 5.7.0 or newer, for the fix of roman-16/proton-cli#31 (Pass listings left out vaults they could not read, without saying so). This library does not use Pass. On a test account with 5.7.0, the live smoke suite passed, and so did a retroactive preview and run, without the spam guard, of a star action on a message moved to Spam by hand. What is the tested minimum?
+- A) 5.7.0, checked against no other version; an older one is unsupported, warns and continues
+- B) 5.7.0, and refuse an older one
+- C) Keep 4.3.0 and test both lines
+
+[Suggested]: A
+[Justification]: A supports one version line, the one in use. B blocks work for a fix this library does not depend on; a consumer can enforce its own floor. C costs a second round of live tests for no consumer.
+[Answer]: A — approved (Gate 3).

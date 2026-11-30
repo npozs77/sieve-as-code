@@ -6,7 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Semver, provisional unti
 
 First release.
 
-Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, back up, restore. Tested with `proton-cli` 4.3.0 and Python 3.12, 3.13 and 3.14.
+Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, back up, restore. Needs `proton-cli` 5.7.0 or newer; the live smoke suite passed on 5.7.0. Tested with Python 3.12, 3.13 and 3.14.
 
 ### Commands
 
@@ -28,7 +28,7 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - Snapshots are versioned, checksummed, owner-only and never overwrite an existing file; reading verifies version and checksum.
 - Account guard: each account has a fingerprint (first 12 hex characters of a SHA-256 of the Proton account id, never the email). A profile signed in to a different account stops every command, and `restore`, `backup-diff` and `retroactive-status` refuse a foreign snapshot.
 - Audit log per account: append-only JSON lines with names, counts, outcome and timestamp; never scripts, senders or subjects (the terminal plans do show scripts).
-- Scripts reach `proton-cli` on stdin only; sessions are checked before every command and nothing prompts interactively. A `proton-cli` older than the tested 4.3.0 warns on stderr and continues.
+- Scripts reach `proton-cli` on stdin only; sessions are checked before every command and nothing prompts interactively. A `proton-cli` older than the tested 5.7.0 is unsupported: it warns on stderr and continues.
 - Error messages carry only one line of `proton`'s diagnostic (its `Error:` line, else the first), capped at 200 characters. A retroactive run waits up to 120 seconds for `proton`, other commands 30 (message listings 120).
 
 ### Declared files
@@ -64,6 +64,6 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - No automatic rollback; `restore` is the way back.
 - The preview models one filter in isolation (as `filters apply NAME` runs it) and not the combined effect of all filters on a new message; `:list`, other header names, other flags and custom comparators make a filter not previewable.
 - Retroactive runs cannot be cancelled once started.
-- How a run treats Spam was observed with `proton-cli` 5.6.0 only, on mail moved to Spam by hand and an action that adds a star: without the spam guard it changed the message, with the guard it did not. Mail Proton classed as spam, and moving or expiry actions on Spam, are untested.
+- How a run treats Spam was observed on mail moved to Spam by hand and an action that adds a star: without the spam guard it changed the message (`proton-cli` 5.6.0 and 5.7.0), with the guard it did not (5.6.0 only). Mail Proton classed as spam, and moving or expiry actions on Spam, are untested.
 - At a plan's active-filter limit `proton` reports a create as failed although the filter can exist, turned off (seen on a free plan with `proton-cli` 5.6.0).
 - A preview of a filter with a `to` test relies on Proton's recipient search, which can lag behind recent moves and then list too few messages.

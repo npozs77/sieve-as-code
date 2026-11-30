@@ -13,7 +13,7 @@ Manage Proton Mail Sieve filters as files: see what will change, apply it, and g
 You need:
 
 - Linux or macOS, and Python 3.12 or newer.
-- [`proton-cli`](https://github.com/roman-16/proton-cli) 4.3.0 or newer (the `proton` command). 4.3.0 is the tested version. An older one prints a warning and continues.
+- [`proton-cli`](https://github.com/roman-16/proton-cli) 5.7.0 or newer (the `proton` command). 5.7.0 is the tested version. An older one is unsupported: it prints a warning and continues.
 
 Install the command from PyPI with [`uv`](https://docs.astral.sh/uv/):
 
@@ -203,7 +203,7 @@ To run it, type the filter name and a reason. The reason is saved in the audit l
 | Logic | `true`, `false`, `not`, `allof`, `anyof` |
 | Tests | `address` and `header` on `from`, `to` and `subject`, with `:is` (the default), `:contains` or `:matches` |
 | Address parts | `:all`, `:localpart`, `:domain` (`address` only) |
-| Proton's spam guard | The generated block at the start of a script. With `return;` the preview leaves Spam out; with an empty block, or without the guard, it includes Spam. Tested with `proton-cli` 5.6.0 on mail moved to Spam by hand, with an action that adds a star; not on mail Proton classed as spam, nor with moving or expiry actions |
+| Proton's spam guard | The generated block at the start of a script. With `return;` the preview leaves Spam out; with an empty block, or without the guard, it includes Spam. Tested on mail moved to Spam by hand, with an action that adds a star: without the guard with `proton-cli` 5.6.0 and 5.7.0, with it with 5.6.0 only. Not tested on mail Proton classed as spam, nor with moving or expiry actions |
 
 Limits: `to` tests cannot use `:matches` or an address part, and a filter can use at most 10 different `to` values. They are answered by Proton's own recipient search, so such previews are marked **approximate**. That search can lag behind recent moves: right after mail has moved, such a preview may list too few messages, so wait a few minutes before relying on it. Each `fileinto` target must exist.
 

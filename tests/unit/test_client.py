@@ -199,11 +199,11 @@ def test_warning_iff_below_tested_minimum(version: tuple[int, int, int]) -> None
 @pytest.mark.parametrize(
     ("output", "warns"),
     [
-        ("proton version 4.2.9\n", True),
-        ("proton version 4.3.0\n", False),
-        ("proton version 4.3.1\n", False),
-        ("proton version 4.10.0\n", False),
-        ("proton version 5.0.0\n", False),
+        ("proton version 5.6.9\n", True),
+        ("proton version 5.7.0\n", False),
+        ("proton version 5.7.1\n", False),
+        ("proton version 5.10.0\n", False),
+        ("proton version 6.0.0\n", False),
         ("dev build\n", True),
         ("", True),
     ],
@@ -235,11 +235,11 @@ def test_old_version_warning_names_detected_and_tested(
     work_account: AccountPaths,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    fake_proton.version_output = "proton version 4.2.3\n"
+    fake_proton.version_output = "proton version 5.6.0\n"
     connect(work_account)
     warning = capsys.readouterr().err
-    assert "4.2.3" in warning
-    assert "4.3.0" in warning
+    assert "5.6.0" in warning
+    assert "5.7.0" in warning
 
 
 # BR-9

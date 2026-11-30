@@ -32,7 +32,7 @@ class FakeProton:
     command path joined with spaces, e.g. "mail settings filters list".
     """
 
-    version_output: str = "proton version 4.3.0\n"
+    version_output: str = "proton version 5.7.0\n"
     version_exit: int = 0
     account_id: str = "Kd91mQxT7v"
     signed_in: bool = True
@@ -258,7 +258,7 @@ class FakeProton:
                 return 3, None, f'Error: No filter matching "{ref}".'
         named = [e for ref in args if (e := self._find(ref)) is not None]
         reordered = named + [e for e in self.filters if e not in named]
-        if reordered == self.filters:  # as proton-cli 4.3.0 does
+        if reordered == self.filters:  # as proton-cli 5.7.0 does
             return 1, None, "Error: The filters are already in that order."
         self.filters[:] = reordered
         return 0, {"action": "reordered"}, ""

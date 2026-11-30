@@ -24,7 +24,7 @@ Proton Mail Sieve filters as code: plan before apply, backup before every write,
 ## Requirements
 
 - Linux or macOS, and Python 3.12 or newer.
-- [`proton-cli`](https://github.com/roman-16/proton-cli) 4.3.0 or newer (`proton`; 4.3.0 is the tested version), signed in with one `proton` profile per account.
+- [`proton-cli`](https://github.com/roman-16/proton-cli) 5.7.0 or newer (`proton`; 5.7.0 is the tested version), signed in with one `proton` profile per account.
 
 ## Quick start
 

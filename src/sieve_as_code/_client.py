@@ -14,7 +14,7 @@ from typing import Any
 from sieve_as_code._model import ClientError, Filter
 from sieve_as_code._settings import AccountPaths, proton_cli
 
-TESTED_MINIMUM = (4, 3, 0)  # NFR-REL.3
+TESTED_MINIMUM = (5, 7, 0)  # NFR-REL.3
 _TIMEOUT_SECONDS = 30
 _MESSAGES_TIMEOUT_SECONDS = 120
 _APPLY_TIMEOUT_SECONDS = 120  # RVQ-Q43: `proton` retries a busy apply

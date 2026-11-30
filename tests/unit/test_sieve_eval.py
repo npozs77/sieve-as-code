@@ -260,8 +260,8 @@ def test_not_allof_and_anyof_are_boolean_algebra(a: bool, b: bool, c: bool) -> N
 TOKENS = [
     "if", "elsif", "else", "true", "false", "not", "allof", "anyof", "(", ")", "{", "}",
     "[", "]", ",", ";", '"a"', '"from"', '"to"', '"day"', '"1"', '"\\\\Seen"',
-    "fileinto", "stop", "address", "header", ":is", ":contains", ":all", "addflag",
-    "require", "expire",
+    "fileinto", "stop", "return", "address", "header", ":is", ":contains", ":all",
+    "addflag", "require", "expire",
 ]  # fmt: skip
 
 
@@ -315,6 +315,27 @@ def test_the_guard_never_changes_an_outcome(
     )
 
 
+@pytest.mark.parametrize("word", ["return", "RETURN", "stop"])
+def test_return_ends_the_filter_as_stop_does(word: str) -> None:  # BR-6, BR-8
+    script = (
+        'require ["fileinto", "include"];\n'
+        f'if header :contains "subject" "skip" {{ {word}; }}\n'
+        'fileinto "x";'
+    )
+    assert outcome(script, subject="skip me").files == ()
+    assert outcome(script, subject="other").files == ("x",)
+
+
+@pytest.mark.parametrize(
+    ("guard", "excludes"),
+    [("", False), *zip(GUARDS, (True, False, True, True), strict=True)],
+)
+def test_only_a_guard_that_returns_excludes_spam(
+    guard: str, excludes: bool
+) -> None:  # BR-4, BR-30
+    assert compile_script(REQUIRE + guard + BODIES[0]).excludes_spam is excludes
+
+
 def test_a_script_of_only_the_guard_compiles_to_nothing() -> None:  # BR-30
     compiled = compile_script(REQUIRE + GUARDS[0])
     assert compiled.mailboxes == () and compiled.recipient_keys == ()
@@ -331,7 +352,6 @@ def test_a_script_of_only_the_guard_compiles_to_nothing() -> None:  # BR-30
         ('fileinto "x";\n' + GUARDS[3], "environment"),
         (GUARDS[3] + GUARDS[3], "environment"),
         (f"if true {{ {GUARDS[3]} }}", "environment"),
-        ("return;", "return"),
     ],
 )
 def test_other_forms_of_the_guard_stay_unsupported(

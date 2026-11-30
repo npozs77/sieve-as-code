@@ -63,3 +63,7 @@ No gaps.
 - A probe that times out is a `ClientError`, not a warning: a hung binary is not an unreadable version (BR-8 applies to exit codes and output).
 - Folder and label listings pass `--limit 0` like filter listings (BR-13); `proton`'s help confirms both flags.
 - `tests/__init__.py` and `pythonpath = ["."]` let tests import `tests.fake_proton`.
+- RVQ-Q40: `update_filter` and `delete_filter` pass flags before the id; the fake treats a dash-leading id as `proton` does (`test_a_dash_leading_id_can_be_updated_and_deleted`, `test_flags_after_a_dash_leading_id_are_rejected`).
+- RVQ-Q41 (change, Gate 3 approved): `list_messages` merges `all`, `spam` and `trash` (BR-5, BR-20; `_client.py:_message_rows`; `test_messages_*`, `test_a_message_*`, `test_one_failing_folder_*`).
+- Change (Gate 3 approved, RVQ-Q43): the failure reason is the `Error:` line (BR-10; `_client.py:_reason`, `test_the_reason_is_the_error_line_else_the_first`); `apply_retroactively` waits 120 s (BR-12; `test_timeout_names_the_seconds`).
+- Change (Gate 3 approved, RVQ-Q45): `TESTED_MINIMUM` is 5.7.0 (BR-8; `test_version_boundaries`, `test_old_version_warning_names_detected_and_tested`).

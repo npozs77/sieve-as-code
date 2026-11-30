@@ -19,7 +19,7 @@ from sieve_as_code._model import (
     SieveAsCodeError,
     ValidationError,
 )
-from sieve_as_code._plan import diff
+from sieve_as_code._plan import PlanEntry, Reorder, diff
 from sieve_as_code._settings import AccountPaths
 from tests.fake_proton import FakeProton
 
@@ -226,9 +226,15 @@ def test_changed_script_enabled_or_moved_entry_is_refused_and_force_writes(
     report = import_live(work_account, client)
     assert report.refused and not report.ok and report.written == ()
     assert report.changed == ("a", "b") and report.reordered
+    assert report.differences == (
+        PlanEntry("content", "a", before="discard;", after="keep;"),
+        PlanEntry("enabled", "b", enabled=True),
+    )
+    assert report.reorder == Reorder(("c", "a", "b"), ("a", "b", "c"))
     assert tree(work_account) == before
     forced = import_live(work_account, client, force=True)
     assert forced.ok and forced.changed == ("a", "b")
+    assert (forced.differences, forced.reorder) == (report.differences, report.reorder)
     assert declared_names(work_account) == ["a", "b", "c"]
     assert import_live(work_account, client).written == ()
 
@@ -245,6 +251,7 @@ def test_pure_insertion_into_the_order_needs_no_force(
     )
     report = import_live(work_account, client)
     assert report.ok and report.new == ("x",) and not report.reordered
+    assert report.differences == () and report.reorder is None
     assert declared_names(work_account) == ["a", "x", "b"]
 
 

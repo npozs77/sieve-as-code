@@ -77,6 +77,7 @@ class CompiledScript:
     program: tuple[_Command, ...]
     mailboxes: tuple[str, ...]
     recipient_keys: tuple[str, ...]
+    excludes_spam: bool  # BR-4: starts with a spam guard that returns
 
 
 class _Token(NamedTuple):
@@ -144,6 +145,7 @@ class _Parser:
         self.pos = 0
         self.mailboxes: list[str] = []
         self.keys: list[str] = []
+        self.excludes_spam = False
 
     @property
     def current(self) -> _Token:
@@ -188,6 +190,8 @@ class _Parser:
         for block in _GUARD_BLOCKS:
             if rest[: len(block)] == block:
                 self.pos += len(_SPAM_GUARD) + len(block)
+                # BR-30: an empty block stops nothing.
+                self.excludes_spam = "return" in block
                 return True
         return False
 
@@ -219,6 +223,7 @@ class _Parser:
         handlers: dict[str, Callable[[], _Command]] = {
             "require": self._require,
             "stop": self._stop,
+            "return": self._stop,  # BR-6: the same for one filter on its own
             "fileinto": self._fileinto,
             "expire": self._expire,
         }
@@ -384,7 +389,7 @@ def compile_script(script: str) -> CompiledScript:
     targets = tuple({t.casefold(): t for t in reversed(parser.mailboxes)}.values())[
         ::-1
     ]
-    return CompiledScript(program, targets, tuple(parser.keys))
+    return CompiledScript(program, targets, tuple(parser.keys), parser.excludes_spam)
 
 
 def evaluate(compiled: CompiledScript, message: MailMessage) -> Outcome:

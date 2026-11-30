@@ -82,6 +82,8 @@ ImportReport (frozen)
   preserved: tuple[str, ...] = ()       — local-only filters kept (BR-8)
   written: tuple[Path, ...] = ()        — files created or replaced, order file last
   renamed: tuple[Rename, ...] = ()      — live duplicate-name renames (BR-2)
+  differences: tuple[PlanEntry, ...] = () — local vs incoming, per changed filter (BR-11)
+  reorder: Reorder | None = None        — old and new sequence when reordered (BR-11)
   ok: property                          — not refused
 ```
 
@@ -128,7 +130,7 @@ Functions: `import_live(paths, client, name=None, force=False) -> ImportReport`;
 - Unit 4: `discover`.
 
 ### Provides
-- Unit 9: `import_live` and `import_sieve_files` with `ImportReport` as public API (FR-CLI.2). The CLI prints `new`, `changed`, `reordered`, `preserved` and renames, suggests `--force` when `refused`, prints `written`, and maps `refused` to a non-zero exit.
+- Unit 9: `import_live` and `import_sieve_files` with `ImportReport` as public API (FR-CLI.2). The CLI prints `new`, `changed` with its differences, the reorder, `preserved` and renames, suggests `--force` when `refused`, prints `written`, and maps `refused` to a non-zero exit.
 - Unit 8 is independent of this unit.
 
 ---
@@ -153,7 +155,7 @@ Uses the stateful fake `tests/fake_proton.py` and `tmp_path` accounts.
 | BR-15 | PBT | for arbitrary live filters (names with `/`, case variants, duplicates, disabled), `import_live` then `load_declared` equals `discover` (normalised) and `diff` is clean | `tests/unit/test_importer.py` |
 | Idempotence | PBT | second import after any import writes nothing and is not refused | `tests/unit/test_importer.py` |
 | Preservation | PBT | arbitrary local-only filters present before are present and byte-equal after, with or without `force` | `tests/unit/test_importer.py` |
-| BR-16 | Unit | report and errors contain no script text | `tests/unit/test_importer.py` |
+| BR-16 | Unit | errors contain no script text | `tests/unit/test_importer.py` |
 | `load_local` (Unit 3 BR-19), `free_filename` (BR-20) | Unit | missing dir → empty; order None; duplicate names error; no order cross-check; `(n)` lowest free, case-folded; `render` numbers colliding names instead of raising | `tests/unit/test_declared.py` |
 | Public types | Unit | `ImportReport` frozen; `ok` is `not refused` | `tests/unit/test_importer.py` |
 

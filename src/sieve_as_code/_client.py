@@ -14,18 +14,13 @@ from typing import Any
 from sieve_as_code._model import ClientError, Filter
 from sieve_as_code._settings import AccountPaths, proton_cli
 
-TESTED_MINIMUM = (4, 3, 0)  # NFR-REL.3
+TESTED_MINIMUM = (5, 7, 0)  # NFR-REL.3
 _TIMEOUT_SECONDS = 30
 _MESSAGES_TIMEOUT_SECONDS = 120
+_APPLY_TIMEOUT_SECONDS = 120  # RVQ-Q43: `proton` retries a busy apply
 _STDERR_LIMIT = 200
-_NO_ANSWER = "gave no answer within"
-_BUSY_MARKER = "Another action is currently in progress"  # Unit 8 BR-32
-_BUSY_MESSAGE = (
-    "Proton is still processing an earlier action on this mailbox (for example a "
-    "retroactive run, which may take hours, depending on your mailbox size and "
-    "Proton's servers); try again later"
-)
 _SETTINGS = ("mail", "settings")
+_MESSAGE_FOLDERS = ("all", "spam", "trash")  # BR-20
 _FILTERS = _SETTINGS + ("filters",)
 
 _HINTS = {
@@ -108,6 +103,14 @@ def _target(row: Mapping[str, Any]) -> MailTarget:
     )
 
 
+def _message_rows(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """BR-20: a message listing; every row needs the id it is merged by."""
+    rows = _rows(payload, "messages")
+    for row in rows:
+        _text(row, "id")
+    return [dict(row) for row in rows]
+
+
 def _created_id(payload: Mapping[str, Any]) -> str:
     ids = payload.get("ids")
     if (
@@ -118,6 +121,13 @@ def _created_id(payload: Mapping[str, Any]) -> str:
     ):
         raise ValueError("ids")
     return ids[0]
+
+
+def _reason(stderr: str) -> str:
+    """BR-10: the `Error:` line, else the first, capped; empty if there is none."""
+    lines = stderr.strip().splitlines()
+    errors = (line for line in lines if line.startswith("Error:"))
+    return next(errors, lines[0] if lines else "")[:_STDERR_LIMIT]
 
 
 def _spawn(
@@ -139,7 +149,7 @@ def _spawn(
             "proton binary"
         ) from None
     except subprocess.TimeoutExpired:
-        raise ClientError(f"`{argv[0]}` {_NO_ANSWER} {timeout}s") from None
+        raise ClientError(f"`{argv[0]}` gave no answer within {timeout}s") from None
     except OSError as exc:
         raise ClientError(f"cannot run `{argv[0]}`: {exc.strerror or exc}") from None
 
@@ -218,8 +228,6 @@ class ProtonClient:
         result = _spawn([*argv, *path, *args], stdin, timeout)
         if result.returncode == 0:
             return result.stdout
-        if _BUSY_MARKER in result.stderr:
-            raise ClientError(_BUSY_MESSAGE, result.returncode)
         command = " ".join(path)
         if result.returncode == 2:
             hint = (
@@ -228,10 +236,10 @@ class ProtonClient:
             )
         else:
             hint = _HINTS.get(result.returncode, "unexpected failure")
-        lines = result.stderr.strip().splitlines()
-        reason = f": {lines[0][:_STDERR_LIMIT]}" if lines else ""
+        reason = _reason(result.stderr)
+        detail = f"{hint}: {reason}" if reason else hint
         raise ClientError(
-            f"`proton {command}` failed (exit {result.returncode}): {hint}{reason}",
+            f"`proton {command}` failed (exit {result.returncode}): {detail}",
             result.returncode,
         )
 
@@ -285,11 +293,12 @@ class ProtonClient:
 
     def update_filter(self, live_id: str, raw_sieve: str) -> None:
         """Replace a filter's script; it goes via stdin. BR-2."""
-        self._run(_FILTERS + ("update",), live_id, "--sieve", "-", stdin=raw_sieve)
+        # RVQ-Q40: an id may start with "-", so flags go before it.
+        self._run(_FILTERS + ("update",), "--sieve", "-", live_id, stdin=raw_sieve)
 
     def delete_filter(self, live_id: str) -> None:
         """Delete a filter; the caller owns the confirmation. BR-17."""
-        self._run(_FILTERS + ("delete",), live_id, "--yes")
+        self._run(_FILTERS + ("delete",), "--yes", live_id)  # RVQ-Q40
 
     def enable_filter(self, live_id: str) -> None:
         """Enable a filter."""
@@ -335,33 +344,17 @@ class ProtonClient:
     def list_messages(self, to: str | None = None) -> list[dict[str, Any]]:
         """Messages in every folder, optionally only those to an address. BR-20."""
         recipient = [] if to is None else ["--to", to]
-        return self._read(
-            ("mail", "messages", "list"),
-            lambda p: [dict(row) for row in _rows(p, "messages")],
-            "--folder",
-            "all",
-            "--limit",
-            "0",
-            *recipient,
-        )
+        merged: dict[str, dict[str, Any]] = {}
+        # RVQ-Q41: with `almost-all-mail` on, `all` leaves out Spam and Trash.
+        for folder in _MESSAGE_FOLDERS:
+            args = ("--folder", folder, "--limit", "0", *recipient)
+            for row in self._read(("mail", "messages", "list"), _message_rows, *args):
+                merged.setdefault(row["id"], row)
+        return list(merged.values())
 
     def apply_retroactively(self, live_id: str) -> None:
-        """Start `filters apply` for one filter and return; nothing is polled. BR-21.
-
-        While Proton is busy `proton` keeps retrying for longer than the client
-        waits, so a start with no answer most likely means busy (Unit 8 BR-32).
-        """
-        try:
-            self._run(_FILTERS + ("apply",), live_id)
-        except ClientError as exc:
-            if exc.exit_code is not None or _NO_ANSWER not in str(exc):
-                raise
-            raise ClientError(
-                f"Proton did not accept the run within {_TIMEOUT_SECONDS}s; it may "
-                "still be busy with an earlier action (for example a retroactive "
-                "run, which may take hours, depending on your mailbox size and "
-                "Proton's servers); try again later"
-            ) from None
+        """Start `filters apply` for one filter and return; nothing is polled. BR-21."""
+        self._run(_FILTERS + ("apply",), live_id, timeout=_APPLY_TIMEOUT_SECONDS)
 
 
 def connect(paths: AccountPaths) -> ProtonClient:

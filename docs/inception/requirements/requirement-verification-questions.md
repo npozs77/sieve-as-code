@@ -316,3 +316,107 @@ Found on a real account: a run over a whole mailbox (about 12,400 messages) took
 [Suggested]: A
 [Justification]: "Recent snapshot with pending messages" is a good signal, not proof, so the 409 message stays as the fallback and the window bounds a wrong refusal. A queue would run on a changed mailbox with a stale confirmation, against the typed-confirmation rule (NFR-SAFE.1); a later `--wait` that re-shows the preview and asks again is a roadmap candidate.
 [Answer]: A — the user asked for the check to be part of the preview and approved the change (Gate 3).
+
+### Q35. Defect: a refused import showed no differences
+Found while checking the user guide against the code. FR-DISC.2 requires a refused `import` to print the local-vs-live diff. It printed only the names of changed filters, and nothing when the refusal was for the order, so the user could not see what `--force` would overwrite. What does `import` print?
+- A) For each changed filter, a unified diff of the script and the new `enabled` value; for a moved order entry, the old and new sequence. Printed whether the import is refused or forced
+- B) Keep names only and weaken FR-DISC.2
+
+[Suggested]: A
+[Justification]: `--force` overwrites local edits, so what it overwrites must be visible first. Script text on the terminal is already accepted (RVQ-Q32); errors and the audit log stay free of it (NFR-SAFE.2).
+[Answer]: A — a gap (the product missed what FR-DISC.2 already says), fixed in Unit 7 and Unit 9; user: "we can go with your recommendation".
+
+### Q36. Readable order changes, and an import with nothing to do
+Found on a real account: an order change printed both full sequences, one line each, so two swapped names among 11 filters were hard to find; and an `import` with nothing to write printed only the account line. How should both read?
+- A) An order change is a unified diff of the two sequences, like a script change, still one entry (FR-PLAN.2), in every command that shows one; an `import` that writes nothing says `no changes`
+- B) Leave both as they are
+
+[Suggested]: A
+[Justification]: The diff shows what moved, in the form the user already reads for scripts; silence does not tell success from a skipped step.
+[Answer]: A — the user asked to fix both now and approved the change (Gate 3).
+
+### Q37. Defect: the busy check stated what it could not know
+Found on a real account. During a run started outside this tool the preview said `ready`. A confirmed second attempt got no answer, and the next preview then reported that attempt as an earlier run in progress, because its snapshot is saved before the call (it would have blocked the filter for up to 24 hours had nothing else been running). `proton-cli` offers no "is a run active" query, so neither verdict of Q34 can be known. What does the tool report?
+- A) Recorded facts only: no verdict and no blocking; the preview says it cannot be known, shows the last attempt's recorded result (accepted, refused, not confirmed, not recorded) with how many of its messages still match, and points to `retroactive-status`
+- B) Keep the check and delete the snapshot after a refusal
+- C) Remove the feature, keeping only the error messages
+
+[Suggested]: A
+[Justification]: A clear refusal is only one way an attempt fails; after a timeout the outcome is unknown, so B still guesses. Proton is the one that knows whether it accepts a run. Replaces the choice of Q34.
+[Answer]: A — the user asked to keep to what is known and approved the change (Gate 3).
+
+### Q38. Parallel retroactive runs
+Observed on a real account: retroactive runs ran in parallel, and runs were accepted while earlier ones still had messages pending, so the expectation in Q34 and Q37 that Proton refuses a second run is withdrawn; one refusal was seen once, with an unknown trigger. A second run of the same filter listed the first one's pending messages again, there with fewer actions each, and only the latest run's status was reachable without naming a snapshot. How does the tool handle runs?
+- A) Parallel runs are normal and an accepted run is assumed to finish. The preview leaves out each action an accepted earlier run of the filter still has pending; snapshots keep the planned actions; status covers every saved run. A run with nothing new stays possible. No special handling of errors until they are seen again
+- B) The same, excluding whole messages by id
+- C) Keep one tracked run
+
+[Suggested]: A
+[Justification]: Excluding by id hides an action added to the filter between two runs. Blocking a run with nothing new would trap the user behind a stalled one. `filters apply` always runs the whole filter, so exclusion changes only what is shown and tracked. Replaces Q37 where it speaks of a refusal; its no-verdict choice stands.
+[Answer]: A — the user asked for the redesign and approved the change (Gate 3).
+
+### Q39. Which runs does status list?
+With several runs saved, listing all of them buries the current ones; a run of a filter the preview cannot evaluate saves no snapshot and was not listed at all; and a filter using `return` outside the spam guard, seen on a real account, was not previewable. What does `retroactive-status` show?
+- A) Runs of the last 24 hours, all or one filter's, numbered, with a number prompt on a terminal; a snapshot name opens any run. Runs without a preview come from the audit log with unknown progress. The preview supports `return`, which in one filter evaluated alone ends it as `stop` does
+- B) Every saved snapshot
+
+[Suggested]: A
+[Justification]: Runs older than a day are rarely checked. The audit log is the only record of an unpreviewed run. Preview coverage (Q38) keeps no 24-hour limit, or a run unfinished after a day would stop counting.
+[Answer]: A — the user asked for the filter, the 24-hour list and the choice, and approved the change (Gate 3).
+
+### Q40. Defect: a filter id starting with a dash could not be updated or deleted
+Found in a live test on a test account. Proton's ids are random and can start with `-`; `proton` then reads that id and everything after it as arguments. The client put `--sieve -` and `--yes` after the id, so for such a filter a content change in `apply`, and a delete in `restore` or `apply --allow-delete`, failed without changing it. How is this fixed?
+- A) Pass flags before the id: `update --sieve - ID`, `delete --yes ID`
+- B) Reject ids that start with `-`
+
+[Suggested]: A
+[Justification]: The ids are valid and Proton chooses them, so B would leave filters the tool itself created unmanageable. A needs no special case.
+[Answer]: A — a gap (the product missed what FR-APPLY already says), fixed in Unit 2; user: "fix it".
+
+### Q41. Defect: with almost-all-mail on, Spam and Trash dropped out of the message listing
+Found in a live test on a test account with `proton-cli` 5.6.0: with the account's `almost-all-mail` setting on, `messages list --folder all` leaves Spam and Trash out (5.0.0 and later, per its release notes). The preview and audit then miss Trash messages, which FR-RETRO.1 covers, `retroactive-status` reports messages now in Trash or Spam as gone, and the spam count reads 0. Recipient searches (`--to`) behave the same. How is the whole mailbox read?
+- A) Always list `all`, `spam` and `trash` and merge by id, for plain listings and recipient searches
+- B) Read the setting and add the two folders only when it is on
+- C) Ask the user to turn the setting off
+
+[Suggested]: A
+[Justification]: A needs no setting read and no version switch. With the setting off the extra rows are duplicates, which merging removes. B depends on a read that `proton-cli` 4.3.0 does not offer as a command; C changes what the user sees in Proton. Limits: the three reads are not one snapshot, and Proton's recipient search was seen to lag a move (current again 2 minutes later in one test), so a preview right after mail moves may list too little.
+[Answer]: A — the user asked for the fix and approved the change (Gate 3).
+
+### Q42. Defect: two runs could be listed in the wrong order
+`retroactive-status` lists a previewed run by its snapshot time, which keeps microseconds, and an unpreviewed run by its audit-log time, which was cut to milliseconds. An unpreviewed run starting within a millisecond after a previewed one could be listed before it, against Unit 9 BR-20 (oldest first). It showed as a test that failed now and then. How is this fixed?
+- A) Audit times keep microseconds
+- B) Cut snapshot times to milliseconds when ordering, and choose a rule for ties
+
+[Suggested]: A
+[Justification]: A compares both times as recorded and needs no tie rule. Unit 1 BR-9 asks for ISO 8601, which allows it, and older log lines still read.
+[Answer]: A — a gap, fixed in Unit 1; user: "fix what we can and obvious".
+
+### Q43. Change: the reason shown for a failure, and how long to wait for a retroactive apply
+`proton` can print a warning before its `Error:` line, and the client showed only the first line, so the warning could hide the reason. It also retries a busy `filters apply` for about a minute (from its source), longer than the client's 30 s wait; an earlier live test saw the client give up first, so the run was recorded `failed` without Proton's answer. What changes?
+- A) Show the `Error:` line, else the first line; wait up to 120 s for `filters apply` only
+- B) Show all of stderr; raise the wait for every command
+
+[Suggested]: A
+[Justification]: A keeps one capped line (NFR-SAFE.2) and slows no other command. B could print more of `proton`'s output than needed and would delay every report of a hung command. A timeout still does not show whether Proton accepted a run.
+[Answer]: A — approved (Gate 3).
+
+### Q44. Change: Spam messages in the retroactive preview
+Replaces the "Spam excluded" part of Q7. Live on a test account with `proton-cli` 5.6.0, on messages moved to Spam by hand: a run of a filter without Proton's spam guard changed the Spam message, which the preview had left out; a run of a filter with the guard left it unchanged. The run cannot be cancelled. What does the preview do with Spam?
+- A) Leave it out only for a filter whose guard contains `return;`; otherwise, including a guard with an empty block, evaluate and list it
+- B) Keep leaving it out and warn that the run may change it
+- C) Always evaluate it, marking those a guard may skip
+
+[Suggested]: A
+[Justification]: A shows what the run was seen to do. An empty block stops nothing, read from the script; it was not tested live, and listing too much is the safer error. B hides which messages would change. C would save actions that a guarded run was seen not to carry out, which would then stay pending. Untested: mail that Proton itself classed as spam, and moving or expiry actions on Spam.
+[Answer]: A — approved (Gate 3).
+
+### Q45. Change: the tested minimum `proton-cli` version
+Replaces the version in Q9; its warn-and-continue behaviour stays. A tool that will use this library requires `proton-cli` 5.7.0 or newer, for the fix of roman-16/proton-cli#31 (Pass listings left out vaults they could not read, without saying so). This library does not use Pass. On a test account with 5.7.0, the live smoke suite passed, and so did a retroactive preview and run, without the spam guard, of a star action on a message moved to Spam by hand. What is the tested minimum?
+- A) 5.7.0, checked against no other version; an older one is unsupported, warns and continues
+- B) 5.7.0, and refuse an older one
+- C) Keep 4.3.0 and test both lines
+
+[Suggested]: A
+[Justification]: A supports one version line, the one in use. B blocks work for a fix this library does not depend on; a consumer can enforce its own floor. C costs a second round of live tests for no consumer.
+[Answer]: A — approved (Gate 3).

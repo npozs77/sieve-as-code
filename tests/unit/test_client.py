@@ -36,7 +36,7 @@ def every_method(client: ProtonClient) -> list[Callable[[], object]]:
         lambda: client.update_filter("f1", "stop;"),
         lambda: client.enable_filter("f1"),
         lambda: client.disable_filter("f1"),
-        lambda: client.reorder_filters(["f1"]),
+        lambda: client.reorder_filters(["f2"]),  # moves the one just created
         client.list_folders,
         client.list_labels,
         lambda: client.create_label("L"),
@@ -91,7 +91,7 @@ def test_script_travels_on_stdin_only(script: str, new_script: str) -> None:
         "-",
     ]
     assert update.stdin == new_script
-    assert update.argv[1:] == PREFIX[1:] + [*FILTERS, "update", "f1", "--sieve", "-"]
+    assert update.argv[1:] == PREFIX[1:] + [*FILTERS, "update", "--sieve", "-", "f1"]
 
 
 def test_failure_message_never_holds_the_script(
@@ -137,7 +137,8 @@ def test_each_method_makes_exactly_one_call(
     for method in every_method(client):
         before = len(fake_proton.calls)
         method()
-        assert len(fake_proton.calls) == before + 1
+        expected = 3 if method == client.list_messages else 1  # BR-20
+        assert len(fake_proton.calls) == before + expected
 
 
 def test_a_failed_write_is_not_retried(
@@ -198,11 +199,11 @@ def test_warning_iff_below_tested_minimum(version: tuple[int, int, int]) -> None
 @pytest.mark.parametrize(
     ("output", "warns"),
     [
-        ("proton version 4.2.9\n", True),
-        ("proton version 4.3.0\n", False),
-        ("proton version 4.3.1\n", False),
-        ("proton version 4.10.0\n", False),
-        ("proton version 5.0.0\n", False),
+        ("proton version 5.6.9\n", True),
+        ("proton version 5.7.0\n", False),
+        ("proton version 5.7.1\n", False),
+        ("proton version 5.10.0\n", False),
+        ("proton version 6.0.0\n", False),
         ("dev build\n", True),
         ("", True),
     ],
@@ -234,11 +235,11 @@ def test_old_version_warning_names_detected_and_tested(
     work_account: AccountPaths,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    fake_proton.version_output = "proton version 4.2.3\n"
+    fake_proton.version_output = "proton version 5.6.0\n"
     connect(work_account)
     warning = capsys.readouterr().err
-    assert "4.2.3" in warning
-    assert "4.3.0" in warning
+    assert "5.6.0" in warning
+    assert "5.7.0" in warning
 
 
 # BR-9
@@ -317,6 +318,29 @@ def test_stderr_first_line_is_capped_at_200_characters(
         client.enable_filter("f1")
     assert "x" * 200 in str(raised.value)
     assert "x" * 201 not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("stderr", "shown", "hidden"),
+    [
+        ("Warning: slow\nError: no.\nTry:   again", ": Error: no.", ("slow", "again")),
+        ("Error: one.\nError: two.", ": Error: one.", ("two",)),
+        ("Warning: slow\nsomething broke", ": Warning: slow", ("broke",)),
+        ("note\nError: " + "y" * 500, ": Error: " + "y" * 193, ("y" * 194, "note")),
+    ],
+)
+def test_the_reason_is_the_error_line_else_the_first(
+    client: ProtonClient,
+    fake_proton: FakeProton,
+    stderr: str,
+    shown: str,
+    hidden: tuple[str, ...],
+) -> None:  # BR-10, RVQ-Q43
+    fake_proton.failures["mail settings filters enable"] = (1, stderr)
+    with pytest.raises(ClientError) as raised:
+        client.enable_filter("f1")
+    assert str(raised.value).endswith(shown)
+    assert not any(text in str(raised.value) for text in hidden)
 
 
 def test_arguments_are_not_in_the_command_path(
@@ -415,6 +439,11 @@ def test_missing_binary_names_the_variable(
     [
         ("mail settings filters list", lambda c: c.list_filters(), 30),
         ("mail messages list", lambda c: c.list_messages(), 120),
+        (
+            "mail settings filters apply",
+            lambda c: c.apply_retroactively("f1"),
+            120,
+        ),
     ],
 )
 def test_timeout_names_the_seconds(
@@ -487,7 +516,7 @@ def test_delete_always_confirms_and_enable_disable_mirror(
     client.enable_filter("f1")
     assert fake_proton.filters[0]["status"] == 1
     client.delete_filter("f1")
-    assert fake_proton.calls[-1].argv[-2:] == ["f1", "--yes"]
+    assert fake_proton.calls[-1].argv[-2:] == ["--yes", "f1"]
     assert fake_proton.filters == []
 
 
@@ -549,21 +578,71 @@ def test_parent_is_passed_only_when_given(
 # BR-20, BR-21
 def test_messages_ask_for_every_folder_and_filter_by_recipient_only_when_given(
     client: ProtonClient, fake_proton: FakeProton
-) -> None:
+) -> None:  # BR-20
     fake_proton.messages.append({"id": "m1", "labels": ["0"]})
     assert client.list_messages() == [{"id": "m1", "labels": ["0"]}]
+    plain = [call.argv[6:] for call in fake_proton.calls[-3:]]
     client.list_messages(to="me@example.org")
-    plain, filtered = fake_proton.calls[-2:]
-    assert plain.argv[6:] == [
-        "mail",
-        "messages",
-        "list",
-        "--folder",
-        "all",
-        "--limit",
-        "0",
+    filtered = [call.argv[6:] for call in fake_proton.calls[-3:]]
+    assert plain == [
+        ["mail", "messages", "list", "--folder", folder, "--limit", "0"]
+        for folder in ("all", "spam", "trash")
     ]
-    assert filtered.argv[-2:] == ["--to", "me@example.org"]
+    assert filtered == [argv + ["--to", "me@example.org"] for argv in plain]
+
+
+@pytest.mark.parametrize("almost_all_mail", [True, False])
+@pytest.mark.parametrize("to", [None, "me@example.org"])
+def test_messages_hold_spam_and_trash_once_whatever_the_setting(
+    client: ProtonClient,
+    fake_proton: FakeProton,
+    almost_all_mail: bool,
+    to: str | None,
+) -> None:  # BR-20, RVQ-Q41
+    fake_proton.almost_all_mail = almost_all_mail
+    for mid, label in (("in", "0"), ("junk", "4"), ("bin", "3")):
+        fake_proton.messages.append({"id": mid, "labels": ["5", label]})
+        fake_proton.recipients[mid] = ["me@example.org"]
+    ids = [row["id"] for row in client.list_messages(to=to)]
+    assert sorted(ids) == ["bin", "in", "junk"]
+
+
+def test_a_message_listed_twice_keeps_its_first_copy(
+    client: ProtonClient, fake_proton: FakeProton
+) -> None:  # BR-20
+    fake_proton.messages.append({"id": "m1", "labels": ["4"], "unread": 1})
+    fake_proton.messages.append({"id": "m1", "labels": ["3"], "unread": 0})
+    assert client.list_messages() == [{"id": "m1", "labels": ["4"], "unread": 1}]
+
+
+@pytest.mark.parametrize("row", [{}, {"id": ""}, {"id": 7}])
+def test_a_message_without_an_id_is_refused(
+    client: ProtonClient, fake_proton: FakeProton, row: dict[str, object]
+) -> None:  # BR-20
+    fake_proton.messages.append(row)
+    with pytest.raises(ClientError, match="unexpected proton output"):
+        client.list_messages()
+
+
+@pytest.mark.parametrize("folder", ["all", "spam", "trash"])
+def test_one_failing_folder_fails_the_whole_listing_without_a_retry(
+    client: ProtonClient,
+    fake_proton: FakeProton,
+    monkeypatch: pytest.MonkeyPatch,
+    folder: str,
+) -> None:  # BR-5, BR-20
+    asked: list[str] = []
+
+    def fail_one(argv: list[str], **options: object) -> object:
+        asked.append(argv[argv.index("--folder") + 1])
+        if asked[-1] == folder:
+            return subprocess.CompletedProcess(argv, 5, "", "Error: no answer")
+        return fake_proton.run(argv)
+
+    monkeypatch.setattr(subprocess, "run", fail_one)
+    with pytest.raises(ClientError, match="exit 5"):
+        client.list_messages()
+    assert asked[-1] == folder and asked.count(folder) == 1
 
 
 def test_apply_retroactively_is_one_call(
@@ -584,3 +663,15 @@ def test_unrunnable_binary_is_a_client_error(
     monkeypatch.setattr(subprocess, "run", refuse)
     with pytest.raises(ClientError, match="cannot run `proton`: Permission denied"):
         connect(work_account)
+
+
+def test_a_dash_leading_id_can_be_updated_and_deleted(
+    fake_proton: FakeProton,
+) -> None:  # RVQ-Q40
+    fake_proton.id_prefix = "-f"
+    client = plain_client(fake_proton)
+    live_id = client.create_filter("n", "keep;")
+    client.update_filter(live_id, "stop;")
+    assert client.get_filter(live_id).raw_sieve == "stop;"
+    client.delete_filter(live_id)
+    assert fake_proton.names() == []

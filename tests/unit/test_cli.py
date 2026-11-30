@@ -1,8 +1,10 @@
 """Unit 9 BR-6 to BR-15: the command line."""
 
+import itertools
 import json
 import subprocess
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta, tzinfo
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
@@ -212,7 +214,15 @@ def test_renderers_show_every_part_of_a_result() -> None:  # BR-7, BR-9, BR-11
         ("old",),
     )
     lines = cli._plan_lines(plan)
-    assert "reorder: ('a', 'b') -> ('b', 'a')" in lines
+    start = lines.index("reorder:")
+    assert lines[start + 1 : start + 7] == [
+        "    --- live",
+        "    +++ declared",
+        "    @@ -1,2 +1,2 @@",
+        "    +b",
+        "     a",
+        "    -b",
+    ]
     assert "warning: a uses vnd.proton.expire" in lines
     assert "info: old is live-only and disabled" in lines
     audit_failed = ApplyReport(plan, audit_error="disk full")
@@ -221,7 +231,7 @@ def test_renderers_show_every_part_of_a_result() -> None:  # BR-7, BR-9, BR-11
     shown = cli._preview_lines(preview)
     assert any("approximate" in line for line in shown)
     assert any("uses live" in line for line in shown)
-    assert "spam excluded: 3" in shown
+    assert "spam excluded by the filter's spam guard: 3" in shown
     report = RetroReport(preview, started=True, audit_error="x", prune_error="y")
     retro = cli._retro_lines(report)
     assert "error: audit log not written: x" in retro
@@ -250,8 +260,42 @@ def test_import_refuses_differences_without_force(
     declare(env, mine="stop;")
     code, out, _ = run("import")
     assert code == 1 and "changed: mine" in out and "re-run with --force" in out
+    assert "--- local" in out and "+++ live" in out
+    assert "    -stop;" in out and "    +keep;" in out
     code, out, _ = run("import", "mine", "--force")
     assert code == 0 and "wrote:" in out
+
+
+def test_refused_import_shows_the_enabled_change_and_the_reorder(
+    run: Any, env: AccountPaths, fake_proton: FakeProton
+) -> None:  # BR-13
+    fake_proton.add_filter("a", "keep;", 0)
+    fake_proton.add_filter("b", "keep;")
+    declare(env, b="stop;", a="keep;")
+    code, out, _ = run("import")
+    assert code == 1 and "changed: a\n    enabled -> False\nchanged: b\n    ---" in out
+    assert "reorder:\n    --- local\n    +++ live\n" in out
+    assert "    +a\n     b\n    -a\n" in out
+
+
+def test_refused_sieve_import_labels_the_diff_with_its_source(
+    run: Any, env: AccountPaths, tmp_path: Path
+) -> None:  # BR-13
+    declare(env, rule="stop;")
+    source = tmp_path / "rule.sieve"
+    source.write_text("keep;\n")
+    code, out, _ = run("import", "--sieve", str(source))
+    assert code == 1 and "--- local" in out and "+++ sieve file" in out
+
+
+def test_import_with_nothing_to_write_says_no_changes(
+    run: Any, env: AccountPaths, fake_proton: FakeProton
+) -> None:  # BR-13
+    fake_proton.add_filter("a", "keep;")
+    code, out, _ = run("import")
+    assert code == 0 and "no changes" not in out
+    code, out, _ = run("import")
+    assert code == 0 and out.endswith("no changes\n")
 
 
 def test_import_sieve_files_and_conflicting_arguments(
@@ -318,7 +362,7 @@ def test_apply_retroactive_runs_after_the_exact_name_and_a_reason(
     prompts = typed("mine", "tidy up")
     code, out, _ = run("apply-retroactive", "mine")
     assert "Preview of `apply-retroactive mine`" in out and "Read-only" in out
-    assert "Proton status: ready" in out
+    assert "Proton can't tell us whether a run is active" in out
     assert code == 0 and "mine: 1 messages would change" in out
     assert "started:" in out and "move: Archive" in out
     assert "account work (fingerprint " in out
@@ -389,21 +433,142 @@ def test_apply_retroactive_reports_a_failed_start(
 
 def test_retroactive_status_and_audit_print_and_exit_zero(
     run: Any, env: AccountPaths, fake_proton: FakeProton, typed: Any
-) -> None:  # BR-7
+) -> None:  # BR-7, BR-20
+    fake_proton.add_filter("mine", MOVE)
+    fake_proton.add_filter("big", "if size :over 1M { keep; }")
+    message(fake_proton)
+    assert "no runs in the last 24 hours" in run("retroactive-status")[1]
+    typed("mine", "r")
+    run("apply-retroactive", "mine")
+    typed("big", "needed")
+    run("apply-retroactive", "big")
+    code, out, _ = run("retroactive-status")
+    [snapshot] = sorted(env.retroactive_dir.glob("*.json"))
+    assert code == 0 and "runs started in the last 24 hours:" in out
+    first, second = [x for x in out.splitlines() if x[:2] in ("1 ", "2 ")]
+    assert "mine  accepted  0 done, 1 pending  " + snapshot.name in first
+    assert "big  accepted  progress unknown (no preview)  -" in second
+    assert "pending m1" not in out and "expiry" not in out
+    only = run("retroactive-status", "big")[1]
+    assert "runs of 'big' started" in only and "mine" not in only
+    assert "no runs of 'x' in the last 24 hours" in run("retroactive-status", "x")[1]
+    (env.retroactive_dir / "20200101T000000000000Z.json").write_text("junk")
+    assert "not trackable" not in run("retroactive-status")[1]
+    (env.retroactive_dir / "odd.json").write_text("junk")
+    assert "not trackable: " in run("retroactive-status")[1]
+    message(fake_proton, "m2")
+    fake_proton.filters[0]["sieve"] = MOVE + "stop;"
+    out = run("retroactive-status", snapshot.name)[1]
+    assert "pending m1" in out and "move: Archive" in out and "m2" not in out
+    assert "the filter script changed or the filter is gone" in out
+    old = snapshot.with_name("20200102T000000000000Z.json")
+    snapshot.rename(old)
+    assert "1 older runs not shown" in run("retroactive-status", "mine")[1]
+    code, out, _ = run("retroactive-audit")
+    assert code == 0 and "mine: 2" in out and "big: not previewable" in out
+
+
+def test_runs_within_one_millisecond_are_listed_oldest_first(
+    run: Any, fake_proton: FakeProton, typed: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:  # BR-20, RVQ-Q42
+    start = datetime.now(UTC).replace(microsecond=100)
+    ticks = itertools.count()
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> "Clock":
+            moment = start + timedelta(microseconds=next(ticks))
+            return cls.fromisoformat(moment.isoformat())
+
+    monkeypatch.setattr("sieve_as_code._audit.datetime", Clock)
+    monkeypatch.setattr("sieve_as_code._retroactive.datetime", Clock)
     fake_proton.add_filter("mine", MOVE)
     fake_proton.add_filter("big", "if size :over 1M { keep; }")
     message(fake_proton)
     typed("mine", "r")
     run("apply-retroactive", "mine")
-    code, out, _ = run("retroactive-status")
-    assert code == 0 and "mine: done 0, pending 1, unexpected 0" in out
-    message(fake_proton, "m2")
-    fake_proton.filters[0]["sieve"] = MOVE + "stop;"
+    typed("big", "needed")
+    run("apply-retroactive", "big")
     out = run("retroactive-status")[1]
-    assert "pending m1" in out and "unexpected m2: new" in out
-    assert "the filter script changed" in out
-    code, out, _ = run("retroactive-audit")
-    assert code == 0 and "mine: 2" in out and "big: not previewable" in out
+    first, second = [x for x in out.splitlines() if x[:2] in ("1 ", "2 ")]
+    assert "mine" in first and "big" in second
+
+
+@pytest.mark.parametrize(
+    ("answer", "code", "expected"),
+    [
+        ("1", 0, "  pending m1"),
+        ("2", 0, "reason given: needed"),
+        ("", 0, ""),
+        ("3", 2, "no run number '3'"),
+        ("one", 2, "no run number 'one'"),
+    ],
+)
+def test_a_terminal_offers_the_listed_runs_by_number(
+    run: Any,
+    env: AccountPaths,
+    fake_proton: FakeProton,
+    typed: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    answer: str,
+    code: int,
+    expected: str,
+) -> None:  # BR-20
+    fake_proton.add_filter("mine", MOVE)
+    fake_proton.add_filter("big", "if size :over 1M { keep; }")
+    message(fake_proton)
+    typed("mine", "r")
+    run("apply-retroactive", "mine")
+    typed("big", "needed")
+    run("apply-retroactive", "big")
+    prompts = typed(answer)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    result, out, err = run("retroactive-status")
+    assert result == code and expected in out + err
+    assert prompts == ["Number for details (Enter to finish): "]
+    if not answer:
+        assert "pending m1" not in out and "reason given" not in out
+
+
+def test_without_a_terminal_the_list_never_waits(
+    run: Any,
+    env: AccountPaths,
+    fake_proton: FakeProton,
+    typed: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # BR-20
+    fake_proton.add_filter("mine", MOVE)
+    message(fake_proton)
+    typed("mine", "r")
+    run("apply-retroactive", "mine")
+    prompts = typed()
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    assert run("retroactive-status")[0] == 0 and prompts == []
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    assert run("retroactive-status", "nobody")[0] == 0 and prompts == []
+
+
+def test_retroactive_status_shows_gone_unchecked_and_the_expiry_note(
+    run: Any, env: AccountPaths, fake_proton: FakeProton, typed: Any
+) -> None:  # BR-9
+    fake_proton.folders.append({"id": "F9", "name": "Old", "path": "Old"})
+    expiring = (
+        'require ["fileinto", "vnd.proton.expire"];\n'
+        'fileinto "Old"; expire "day" "9";'
+    )
+    fake_proton.add_filter("mine", expiring)
+    message(fake_proton, "m1")
+    message(fake_proton, "m2")
+    typed("mine", "r")
+    run("apply-retroactive", "mine")
+    fake_proton.folders.clear()
+    fake_proton.messages.pop()
+    out = run("retroactive-status")[1]
+    assert "0 done, 0 pending, 1 gone, 1 cannot be checked" in out
+    assert "note: expiry cannot be checked" in out
+    [snapshot] = sorted(env.retroactive_dir.glob("*.json"))
+    out = run("retroactive-status", snapshot.name)[1]
+    assert "  gone m2" in out and "  cannot be checked m1" in out
 
 
 def test_plain_errors_name_the_problem_and_exit_one(
@@ -541,29 +706,26 @@ def test_apply_plan_names_what_happens_to_a_live_only_filter(
     assert writes(fake_proton) == []
 
 
-def test_a_busy_proton_stops_the_preview_before_any_prompt(
+def test_the_preview_shows_what_earlier_runs_cover_and_still_asks(
     run: Any, env: AccountPaths, fake_proton: FakeProton, typed: Any
 ) -> None:  # BR-9, BR-31
     fake_proton.add_filter("mine", MOVE)
     message(fake_proton)
     typed("mine", "first run")
-    assert run("apply-retroactive", "mine")[0] == 0
-    prompts = typed()
+    out = run("apply-retroactive", "mine")[1]
+    assert "Proton can't tell us whether a run is active" in out
+    assert "mine: 1 messages would change" in out and "earlier run" not in out
+    prompts = typed("mine", "second run")
     code, out, _ = run("apply-retroactive", "mine")
-    assert code == 1 and prompts == []
-    assert "Proton status: BUSY" in out and "1 messages pending" in out
-    assert "Retry later" in out and "Nothing was started." in out
-    assert "may take hours" in out and "remove that run's snapshot from" in out
-    assert "mine: 1 messages would change" in out
-    assert len([c for c in fake_proton.calls if c.verb == "apply"]) == 1
-
-
-def test_retroactive_status_says_a_recent_run_may_still_be_in_progress(
-    run: Any, env: AccountPaths, fake_proton: FakeProton, typed: Any
-) -> None:  # BR-31
-    fake_proton.add_filter("mine", MOVE)
-    message(fake_proton)
-    typed("mine", "r")
-    run("apply-retroactive", "mine")
-    code, out, _ = run("retroactive-status")
-    assert code == 0 and "may still be in progress" in out
+    assert code == 0 and prompts
+    assert "mine: 0 messages with new changes" in out
+    assert "1 more are fully covered by earlier runs" in out
+    assert "accepted, 1 still pending  (" in out
+    assert "the run still applies the whole filter to all your mail" in out
+    assert "nothing new; you can still run the filter" in out
+    assert "nothing to do" not in out and "refuse" not in out.lower()
+    message(fake_proton, "m2")
+    typed("mine", "third run")
+    out = run("apply-retroactive", "mine")[1]
+    assert "mine: 1 messages with new changes" in out and "nothing new" not in out
+    assert len([c for c in fake_proton.calls if c.verb == "apply"]) == 3

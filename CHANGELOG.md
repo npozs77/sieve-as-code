@@ -2,21 +2,23 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com). Semver, provisional until 1.0: the 0.x API and CLI options may still change, with an entry here.
 
-## Unreleased (first release, 0.1.0)
+## 0.1.0 - Unreleased
 
-Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, back up, restore. Tested with `proton-cli` 4.3.0 and Python 3.12, 3.13 and 3.14.
+First release.
+
+Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, back up, restore. Needs `proton-cli` 5.7.0 or newer; the live smoke suite passed on 5.7.0. Tested with Python 3.12, 3.13 and 3.14.
 
 ### Commands
 
 - `discover`: print live filters in the declared format. Filters sharing a name are shown as `name`, `name (1)`, …; nothing in Proton is renamed.
-- `plan`: diff declared against live without changing anything. Lists missing folders and labels, creates (with their script), content changes (as a unified diff), `enabled` changes, one reorder, and enabled live-only filters; the `apply` and `restore` plans show the same and name what happens to each live-only filter (`disable:`, `delete:`). Exits 1 on drift, 0 when clean. Flags destructive extensions such as `vnd.proton.expire`. The outcome (`clean`, `drift`) is audit-logged.
+- `plan`: diff declared against live without changing anything. Lists missing folders and labels, creates (with their script), content changes (as a unified diff), `enabled` changes, one reorder (shown as a diff of the order, in every command that shows one), and enabled live-only filters; the `apply` and `restore` plans show the same and name what happens to each live-only filter (`disable:`, `delete:`). Exits 1 on drift, 0 when clean. Flags destructive extensions such as `vnd.proton.expire`. The outcome (`clean`, `drift`) is audit-logged.
 - `apply [--yes] [--allow-delete]`: shows the plan and refuses to write without `--yes`. Snapshots first, writes only what differs, and stops at the first failure with a report of succeeded, failed and not attempted. Live-only filters are disabled, not deleted, unless `--allow-delete`. A repeat `apply` with no changes writes nothing.
-- `import [NAME] [--force]` and `import --sieve FILE…`: write live filters or plain `.sieve` files into the declared files. Differing local files are listed and refused without `--force`; local-only filters are never deleted.
+- `import [NAME] [--force]` and `import --sieve FILE…`: write live filters or plain `.sieve` files into the declared files. For differing local files it shows the script, `enabled` and order differences, and refuses without `--force`; it says `no changes` when there is nothing to write. Local-only filters are never deleted.
 - `backup [--keep-days N] [--keep-last N]`: snapshot the live filters on demand; writes nothing when live state equals the latest snapshot. Optional pruning by newest N and/or age, from the flags or `SIEVE_AS_CODE_KEEP_LAST` and `SIEVE_AS_CODE_KEEP_DAYS`; the newest snapshot is never removed.
 - `backup-diff A B`: the plan-style difference between two snapshots.
 - `restore [BACKUP] [--yes]`: returns live filters to a snapshot (default: latest). Takes a snapshot of the current state first and aborts if that fails, deletes filters created after the backup, re-reads live state and succeeds only when it equals the backup.
-- `apply-retroactive NAME`: runs one filter on existing mail. Prints a read-only preview first (count and, per message, date, sender, subject, location and action; Spam excluded), with a line saying whether Proton seems free. It stops with exit 1 and no prompt while an earlier run (newest snapshot under 24 hours old, messages still pending) seems to be in progress; otherwise it requires the typed filter name and a reason. A confirmed run saves its preview as a snapshot (10-day retention) and is audit-logged with name and reason. Proton's HTTP 409 (another action in progress) is reported as a plain "try again later".
-- `retroactive-status [SNAPSHOT]`: done, pending and unexpected messages against a run's snapshot, with a note when a recent run may still be in progress.
+- `apply-retroactive NAME`: runs one filter on existing mail. Prints a read-only preview first (count and, per message, date, sender, subject, location and the actions that would change it; Spam is left out only for a filter whose spam guard returns). Parallel runs are supported: actions that accepted earlier runs of the filter still have pending are left out and those runs named; the run still applies the whole filter and is never blocked on this. It requires the typed filter name and a reason. A confirmed run saves each message's planned actions as a snapshot (10-day retention) and is audit-logged with name, reason and result.
+- `retroactive-status [FILTER|SNAPSHOT]`: lists the runs of the last 24 hours, all or one filter's, numbered, with a number prompt on a terminal; runs without a preview show unknown progress. A snapshot name shows one run of any age with its messages: done, pending, gone and what cannot be checked (expiry is never verifiable), against the actions the run saved.
 - `retroactive-audit`: per enabled filter, how many existing messages a run would change, with notes for approximate and not-previewable filters.
 - Every command takes `--account NAME` and prints the account and its fingerprint first. Exit codes: 0 success, 1 refused, failed or a diff remains, 2 usage or validation error, 130 interrupted.
 
@@ -26,8 +28,8 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - Snapshots are versioned, checksummed, owner-only and never overwrite an existing file; reading verifies version and checksum.
 - Account guard: each account has a fingerprint (first 12 hex characters of a SHA-256 of the Proton account id, never the email). A profile signed in to a different account stops every command, and `restore`, `backup-diff` and `retroactive-status` refuse a foreign snapshot.
 - Audit log per account: append-only JSON lines with names, counts, outcome and timestamp; never scripts, senders or subjects (the terminal plans do show scripts).
-- Scripts reach `proton-cli` on stdin only; sessions are checked before every command and nothing prompts interactively. A `proton-cli` older than the tested 4.3.0 warns on stderr and continues.
-- Error messages carry only the first line of `proton`'s diagnostic, capped at 200 characters.
+- Scripts reach `proton-cli` on stdin only; sessions are checked before every command and nothing prompts interactively. A `proton-cli` older than the tested 5.7.0 is unsupported: it warns on stderr and continues.
+- Error messages carry only one line of `proton`'s diagnostic (its `Error:` line, else the first), capped at 200 characters. A retroactive run waits up to 120 seconds for `proton`, other commands 30 (message listings 120).
 
 ### Declared files
 
@@ -38,7 +40,7 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 
 ### Retroactive preview
 
-- Evaluates `address` and `header` tests on from, to and subject, `fileinto`, the `\Seen` and `\Flagged` flags, `expire`, `stop`, and Proton's generated spam guard. Anything else is reported as not previewable, never guessed, and the typed confirmation still gates the run.
+- Evaluates `address` and `header` tests on from, to and subject, `fileinto`, the `\Seen` and `\Flagged` flags, `expire`, `stop` and `return`, and Proton's generated spam guard. Anything else is reported as not previewable, never guessed, and the typed confirmation still gates the run.
 - Recipient (`to`) tests are answered by Proton's recipient search, so those results are marked approximate; at most 10 distinct `to` addresses per filter.
 
 ### Python API
@@ -46,9 +48,13 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - `sieve_as_code.__all__` is the whole public surface: 14 functions (`discover`, `plan`, `apply`, `import_live`, `import_sieve_files`, `backup`, `backup_diff`, `restore`, `retroactive_preview`, `apply_retroactive`, `retroactive_status`, `retroactive_audit`, `load_declared`, `validate_declared`), frozen result dataclasses and the errors `SieveAsCodeError`, `ValidationError`, `ClientError`, `BackupError`.
 - Subjects are positional, everything else keyword-only; each function resolves the account, connects and checks it. Paths and the client are not part of the API. Results only gain fields with defaults.
 
+### Documentation
+
+- User guide, architecture, developer guide and release checklist in `docs/` on GitHub.
+
 ### Testing
 
-- 687 unit tests (including property-based tests) at 100% line coverage; `proton-cli` is faked only at its subprocess boundary.
+- Unit tests (including property-based tests) with line coverage enforced; `proton-cli` is faked only at its subprocess boundary.
 - Opt-in live smoke suite (`make live`, needs `SIEVE_AS_CODE_LIVE_TEST=1` and `SIEVE_AS_CODE_ACCOUNT`) using only throwaway filters named `sieve-as-code-test-*`, and opt-in two-account isolation tests (`make integration`).
 
 ### Known limitations
@@ -58,3 +64,6 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - No automatic rollback; `restore` is the way back.
 - The preview models one filter in isolation (as `filters apply NAME` runs it) and not the combined effect of all filters on a new message; `:list`, other header names, other flags and custom comparators make a filter not previewable.
 - Retroactive runs cannot be cancelled once started.
+- How a run treats Spam was observed on mail moved to Spam by hand and an action that adds a star: without the spam guard it changed the message (`proton-cli` 5.6.0 and 5.7.0), with the guard it did not (5.6.0 only). Mail Proton classed as spam, and moving or expiry actions on Spam, are untested.
+- At a plan's active-filter limit `proton` reports a create as failed although the filter can exist, turned off (seen on a free plan with `proton-cli` 5.6.0).
+- A preview of a filter with a `to` test relies on Proton's recipient search, which can lag behind recent moves and then list too few messages.

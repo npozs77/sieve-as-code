@@ -22,6 +22,7 @@ from sieve_as_code._model import (
     SieveAsCodeError,
     ValidationError,
 )
+from sieve_as_code._plan import PlanEntry, Reorder
 from sieve_as_code._settings import AccountPaths
 
 _SIEVE_SUFFIX = ".sieve"
@@ -29,7 +30,7 @@ _SIEVE_SUFFIX = ".sieve"
 
 @dataclass(frozen=True)
 class ImportReport:
-    """Outcome of an import; names and paths only. BR-11, BR-16."""
+    """Outcome of an import; only `differences` holds scripts. BR-11, BR-16."""
 
     refused: bool = False
     new: tuple[str, ...] = ()
@@ -38,6 +39,8 @@ class ImportReport:
     preserved: tuple[str, ...] = ()
     written: tuple[Path, ...] = ()
     renamed: tuple[Rename, ...] = ()
+    differences: tuple[PlanEntry, ...] = ()
+    reorder: Reorder | None = None
 
     @property
     def ok(self) -> bool:
@@ -129,17 +132,42 @@ def _import(paths: AccountPaths, incoming: _Incoming, force: bool) -> ImportRepo
     ]
     new = tuple(item.name for item in filters if item.name not in local.by_name)
     changed = tuple(item.name for item in filters if _differs(item, local))  # BR-7
-    merged, preserved, reordered = _new_order(incoming, new, local)
-    if (changed or reordered) and not force:  # BR-11
-        return ImportReport(True, new, changed, reordered, preserved)
+    merged, preserved, reorder = _new_order(incoming, new, local)
+    report = ImportReport(
+        new=new,
+        changed=changed,
+        reordered=reorder is not None,
+        preserved=preserved,
+        differences=_differences(filters, changed, local),
+        reorder=reorder,
+    )
+    if (changed or reorder) and not force:  # BR-11
+        return replace(report, refused=True)
     todo = _files_to_write(paths, filters, set(new) | set(changed), local)
     if local.sequence is None or merged != local.sequence:
         order_text = render([], FilterOrder(merged), paths)[paths.order_file]
         todo.append((paths.order_file, order_text))
     if todo:
         _write_files(paths, todo)
-    written = tuple(path for path, _ in todo)
-    return ImportReport(False, new, changed, reordered, preserved, written)
+    return replace(report, written=tuple(path for path, _ in todo))
+
+
+def _differences(
+    filters: list[Filter], changed: tuple[str, ...], local: _Local
+) -> tuple[PlanEntry, ...]:
+    """BR-11: per changed filter, its script and `enabled` differences."""
+    entries: list[PlanEntry] = []
+    for item in filters:
+        if item.name not in changed:
+            continue
+        have = local.by_name[item.name][1]
+        before = normalize_whitespace(have.raw_sieve)
+        after = normalize_whitespace(item.raw_sieve)
+        if before != after:
+            entries.append(PlanEntry("content", item.name, before=before, after=after))
+        if have.enabled != item.enabled:
+            entries.append(PlanEntry("enabled", item.name, enabled=item.enabled))
+    return tuple(entries)
 
 
 def _differs(item: Filter, local: _Local) -> bool:
@@ -155,17 +183,19 @@ def _differs(item: Filter, local: _Local) -> bool:
 
 def _new_order(
     incoming: _Incoming, new: tuple[str, ...], local: _Local
-) -> tuple[tuple[str, ...], tuple[str, ...], bool]:
-    """BR-8 to BR-10: the new sequence, preserved local-only names, reordered flag."""
+) -> tuple[tuple[str, ...], tuple[str, ...], Reorder | None]:
+    """BR-8 to BR-11: the new sequence, preserved local-only names, any reorder."""
     listed = [n for n in dict.fromkeys(local.sequence or ()) if n in local.by_name]
     current = listed + sorted(n for n in local.by_name if n not in listed)
     if incoming.sequence is None:
-        return tuple(current) + new, (), False
+        return tuple(current) + new, (), None
     live = set(incoming.sequence)
     preserved = tuple(name for name in current if name not in live)
     merged = incoming.sequence + preserved
     moved = [name for name in merged if name in local.by_name] != current
-    return merged, preserved, local.sequence is not None and moved
+    if local.sequence is None or not moved:
+        return merged, preserved, None
+    return merged, preserved, Reorder(tuple(current), merged)
 
 
 def _filter_text(item: Filter, paths: AccountPaths) -> str:

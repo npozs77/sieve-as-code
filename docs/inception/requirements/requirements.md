@@ -58,7 +58,7 @@ Rationale for each decision lives in `requirement-verification-questions.md` (RV
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-DISC.1 | `discover` reads all live filters (content, `enabled`, order) via `proton-cli`, read-only, and prints them in the declarative format. Live filters sharing a name are shown under numbered names: the first keeps its name, later ones become `name (1)`, `name (2)`, skipping a number a real filter uses; nothing in Proton is renamed and every rename is reported (RVQ-Q27). `plan`, `backup` and `import` use the same names. | Must |
-| FR-DISC.2 | `import [NAME]` writes live filters into the declared files. Where local files already exist and differ from live, it prints the local-vs-live diff and refuses to overwrite without `--force`. Local-only filters are never deleted (RVQ-Q5). | Must |
+| FR-DISC.2 | `import [NAME]` writes live filters into the declared files. Where local files already exist and differ from live, it prints the local-vs-live diff and refuses to overwrite without `--force`. Local-only filters are never deleted (RVQ-Q5, RVQ-Q35). | Must |
 | FR-DISC.3 | `import` also reads plain `.sieve` files as filters, using the file name as the filter name (RVQ-Q17). | Should |
 
 ### FR-PLAN — Plan
@@ -98,10 +98,10 @@ Rationale for each decision lives in `requirement-verification-questions.md` (RV
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-RETRO.1 | `apply-retroactive NAME` runs `filters apply` for one live filter. Before running it prints a read-only preview of the existing messages it would act on: count, and per message date, sender, subject, current location and action. Spam is excluded (RVQ-Q7). | Must |
-| FR-RETRO.2 | The preview evaluates only `address`/`header` tests on from, to and subject, `fileinto`, flags and `expire`. A filter using anything else is reported as not previewable, never guessed; Proton's generated spam guard at the start of a script is not "anything else" (RVQ-Q31). The typed confirmation still gates the run (RVQ-Q8). | Must |
-| FR-RETRO.3 | The run requires the operator to type back the filter name and a reason. It cannot be cancelled once started. The filter name and reason are audit-logged. When the named filter's declared content differs from live, the preview warns that the run uses the live script; it does not block (RVQ-Q23). The preview states whether an earlier run still seems to be in progress; while one does, the run is refused with the reason, since Proton refuses a second run (RVQ-Q34). | Must |
-| FR-RETRO.4 | A confirmed run saves its preview as a snapshot; snapshots older than 10 days are deleted when a new one is written. `retroactive-status [SNAPSHOT]` compares the current preview with a snapshot and reports done / pending / unexpected. | Must |
+| FR-RETRO.1 | `apply-retroactive NAME` runs `filters apply` for one live filter. Before running it prints a read-only preview of the existing messages it would act on: count, and per message date, sender, subject, current location and action. Spam is excluded only for a filter that starts with Proton's spam guard containing `return;`; for any other filter, Spam messages are previewed like the rest (RVQ-Q7, RVQ-Q44). | Must |
+| FR-RETRO.2 | The preview evaluates only `address`/`header` tests on from, to and subject, `fileinto`, flags, `expire`, and `stop` and `return`, which both end the previewed filter (RVQ-Q39). A filter using anything else is reported as not previewable, never guessed; Proton's generated spam guard at the start of a script is not "anything else" (RVQ-Q31). The typed confirmation still gates the run (RVQ-Q8). | Must |
+| FR-RETRO.3 | The run requires the operator to type back the filter name and a reason. It cannot be cancelled once started. The filter name and reason are audit-logged. When the named filter's declared content differs from live, the preview warns that the run uses the live script; it does not block (RVQ-Q23). Runs may overlap. The preview gives no verdict on whether Proton is busy and never blocks a run on one; it leaves out the actions that accepted earlier runs of the filter still have pending and names those runs, while a run stays possible when nothing new is left (RVQ-Q37, RVQ-Q38). | Must |
+| FR-RETRO.4 | A confirmed run saves its planned actions per message as a snapshot; snapshots older than 10 days are deleted when a new one is written. `retroactive-status` compares a run's saved actions with the mailbox: done, pending, gone and what cannot be checked (RVQ-Q38). It lists the runs of the last 24 hours, all or one filter's, runs without a preview included with unknown progress, and shows one run chosen by number or snapshot name (RVQ-Q39). | Must |
 | FR-RETRO.5 | `retroactive-audit` reports, for each enabled filter, how many existing messages a run would change, with notes for approximate or not-previewable filters. Read-only; one audit check. | Should |
 
 ### FR-CLI — Interfaces
@@ -119,11 +119,11 @@ Rationale for each decision lives in `requirement-verification-questions.md` (RV
 | ID | Requirement |
 |---|---|
 | NFR-SAFE.1 | No write to Proton occurs without a preceding plan output and an explicit `--yes` (or the typed confirmation of FR-RETRO.3). |
-| NFR-SAFE.2 | No filter content, sender or domain list is written to the audit log or logs. Terminal error messages carry only the first line of `proton`'s own diagnostic, capped at 200 characters (RVQ-Q25). Audit lines hold names, counts, action, outcome and timestamp only (RVQ-Q10). |
+| NFR-SAFE.2 | No filter content, sender or domain list is written to the audit log or logs. Terminal error messages carry only one line of `proton`'s own diagnostic, its `Error:` line or else its first, capped at 200 characters (RVQ-Q25, RVQ-Q43). Audit lines hold names, counts, action, outcome and timestamp only (RVQ-Q10). |
 | NFR-SAFE.3 | The audit log is append-only JSONL: timestamp, kind (`write` or `check`), outcome, detail. |
 | NFR-REL.1 | Re-running `apply` with no changes produces an empty plan and no writes. |
 | NFR-REL.2 | An active `proton-cli` session is checked before any command that calls `proton-cli`; its absence fails loudly and never prompts interactively (`--no-input`). |
-| NFR-REL.3 | `proton-cli` version: the tested range is `>=4.3.0` (the version verified at specification time), documented in the README and defined in code. Below it the tool warns on stderr (detected vs tested) and continues; newer versions run silently; an unreadable version also warns and continues. Unparseable output or a rejected command fails with a `proton-cli` error (RVQ-Q9). |
+| NFR-REL.3 | `proton-cli` version: the tested range is `>=5.7.0` (RVQ-Q45), documented in the README and defined in code. Below it the tool warns on stderr (detected vs tested) and continues; newer versions run silently; an unreadable version also warns and continues. Unparseable output or a rejected command fails with a `proton-cli` error (RVQ-Q9, RVQ-Q45). |
 | NFR-OPS.1 | Errors name the file, field or command that failed and what to do next. |
 | NFR-TEST.1 | pytest with Hypothesis for parsing, validation and plan logic; `proton-cli` is faked only at its single subprocess boundary; no live-account tests in CI. A manual smoke test against a free account is optional (RVQ-Q15, RVQ-Q18). |
 | NFR-TEST.2 | An opt-in live smoke suite (`tests/live/`, skipped unless `SIEVE_AS_CODE_LIVE_TEST=1`, run against one named account) exercises create, update, enable/disable, reorder, backup, restore, `.sieve` import and the rejection of an invalid script (exit 1, no filter left behind) using only throwaway filters named with the reserved prefix `sieve-as-code-test-`. Each test deletes what it created in a `finally` block; the suite refuses to start if it cannot list filters and never touches a filter without the prefix (RVQ-Q19). |
@@ -175,7 +175,7 @@ Rationale for each decision lives in `requirement-verification-questions.md` (RV
 | Package and CLI names | Resolved | RVQ-Q13 |
 | Python and packaging | Resolved | RVQ-Q12 |
 | Specs location | Resolved | `docs/` committed in this repo (RVQ-Q16) |
-| Tested `proton-cli` version range | Resolved | `>=4.3.0`; raise the floor only if a later release breaks compatibility |
+| Tested `proton-cli` version range | Resolved | `>=5.7.0` (RVQ-Q45) |
 | Proton per-filter size limit value | Open | Measure with the live smoke suite (NFR-TEST.2); FR-DECL.6 stays on hold until then |
 
 ---

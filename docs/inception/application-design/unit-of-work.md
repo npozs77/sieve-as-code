@@ -27,7 +27,7 @@
 - Unit tests, including output-shape errors
 
 **Input**: filter/label/folder/message operations · **Output**: parsed dicts or `ClientError`
-**Note**: encodes the tested range `>=4.3.0` (NFR-REL.3).
+**Note**: encodes the tested range `>=5.7.0` (NFR-REL.3).
 
 ---
 

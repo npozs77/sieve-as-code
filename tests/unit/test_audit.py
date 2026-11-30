@@ -30,7 +30,7 @@ def read_lines(path: Path) -> list[bytes]:
     return path.read_bytes().split(b"\n")[:-1]
 
 
-# BR-9
+# BR-9; microseconds: RVQ-Q42
 @pytest.mark.parametrize(
     ("recorder", "kind"), [(record_write, "write"), (record_check, "check")]
 )
@@ -44,7 +44,7 @@ def test_record_has_exactly_four_keys_and_matching_kind(
     assert record["kind"] == kind
     assert record["outcome"] == "ok"
     assert record["detail"] == {"filter": "a", "count": 2}
-    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", record["ts"])
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z", record["ts"])
 
 
 def test_empty_detail_is_accepted(tmp_path: Path) -> None:

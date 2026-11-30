@@ -7,6 +7,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - "v*"
 
 permissions:
   contents: read
@@ -52,6 +54,10 @@ jobs:
       - name: Quality checks
         if: hashFiles('pyproject.toml') != ''
         run: make quality
+
+      - name: Build
+        if: hashFiles('pyproject.toml') != ''
+        run: make build
 
   ci-ok:
     # The single required status check for branch protection.

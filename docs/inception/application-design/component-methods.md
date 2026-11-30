@@ -19,7 +19,7 @@ Public functions only. Signatures are design intent; Functional Design fixes the
 | declared | `normalize_whitespace(script)` | Script as written to files |
 | declared | `script_facts(script)` | Required extensions and `fileinto` mailboxes (Unit 4 design) |
 | live | `discover(client)` ★, `discover_targets(client)` | `FilterSet` of live filters in order, duplicate names numbered and listed in `renames`; folder paths and label names as `Targets` (Unit 4 design) |
-| importer | `import_live(paths, client, name, force)` ★, `import_sieve_files(paths, sources, force)` ★ | Write declared files; `ImportReport` with `new`, `changed`, `reordered`, `preserved`, `written`; refuses without `force` (Unit 7 design) |
+| importer | `import_live(paths, client, name, force)` ★, `import_sieve_files(paths, sources, force)` ★ | Write declared files; `ImportReport` with `new`, `changed`, `reordered`, `preserved`, `written`, `differences`, `reorder`; refuses without `force` (Unit 7 design) |
 | plan | `plan(paths, client)` ★, `diff(declared, live, targets)` | Audited `PlanResult` with typed entries, flags and renames; `diff` is pure, `targets=None` is snapshot mode (Unit 4 design) |
 | backup | `write_backup(paths, client)` ★, `read_backup(ref, paths, fingerprint)`, `diff_backups(a, b, paths)` ★, `prune_backups(paths, keep)` ★ | Verified owner-only `Snapshot` (existing one when unchanged); `diff_backups` is A → B in snapshot mode; `prune_backups` only where retention is set; `BackupError` in `model` (Unit 5 design) |
 | apply | `apply_plan(paths, client, confirmed, allow_delete)` ★, `run_actions(...)` | Snapshot first, ordered writes, stop-on-failure `ApplyReport`; `run_actions` is the engine `restore` shares (Unit 6 design) |

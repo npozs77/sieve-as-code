@@ -60,3 +60,5 @@ No gaps. FR-ACCT.3 and FR-ACCT.4 belong to Units 9 and 2.
 - vulture: `ignore_decorators = ["@pytest.fixture"]` in `pyproject.toml`, reason commented there.
 - The console script targets `sieve_as_code.cli:main`, which exists from Unit 9.
 - `ruff`/`black` line length 88; ruff rules `E F I B UP SIM`.
+- Integration verification: `.github/workflows/ci.yaml` gained the build stage and tag (`v*`) trigger the implementation plan lists.
+- Defect (RVQ-Q42): audit times keep microseconds, so runs order against snapshot times; `_audit.py:_append`. Test: `test_record_has_exactly_four_keys_and_matching_kind`.

@@ -27,6 +27,10 @@ dev = [
     "types-PyYAML==6.0.12.20261030",
 ]
 
+[tool.hatch.build.targets.sdist]
+# Repository-only material; it stays on GitHub.
+exclude = ["/docs", "/.github", "/concept.md", "/.gitleaks.toml"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/sieve_as_code"]
 

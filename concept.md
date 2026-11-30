@@ -37,7 +37,7 @@ Proton's web UI gives filters no version history, no diff, no audit trail, and n
 - Every real write is preceded by `plan` output and an explicit `--yes`.
 - A snapshot of all live filters (content, `enabled`, order) is written before any write; `restore` returns to one and verifies the result.
 - Stop on the first failure and report succeeded / failed / not attempted. No automatic rollback.
-- A retroactive run shows which messages would change, excludes Spam, and requires the filter name and a reason typed back. It cannot be cancelled once started.
+- A retroactive run shows which messages would change, leaves Spam out only when the filter's spam guard skips it, and requires the filter name and a reason typed back. It cannot be cancelled once started.
 - Scripts reach `proton-cli` via `--sieve -` on stdin only; `--dry-run` is never treated as proof a push will succeed.
 
 ## Constraints

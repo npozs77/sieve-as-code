@@ -431,3 +431,13 @@ Validation raises on the first fault, and `plan`/`apply` open a session (`proton
 [Suggested]: 1 A, 2 A, 3 A, 4 A
 [Justification]: 1 A removes the case of a session opened for files that cannot be applied. 2 A: `plan` already refuses such a target, so the check would otherwise pass files that `plan` then rejects; A moves that refusal into the offline check. The cost is that a disabled filter with such a target is now rejected too. 3 A: `check` is the only command whose job is to report issues, so it alone uses 1; other commands keep their error contract. 4 A is additive: existing lines and `writes()` readers keep working, and a reader that sorts by `ts` and ignores unknown fields can group by `module` and `action`. B would change the meaning of stored lines; C leaves logs ungroupable. Our `ts` has microseconds and our `check` outcomes include `refused`, `audited` and `unchanged`; a merging reader must not validate them.
 [Answer]: 1 A, 2 A, 3 A, 4 A — approved (Gate 1).
+
+### Q47. Change: sturdier check output
+A review of the check against a stricter reader found four gaps in it: a repeated YAML key is silently merged (last value wins); a filter file with a blank `name` makes the order check report its entry as an unknown filter, a second, misleading issue; a key that is pasted text is echoed whole; and the leak test planted its marker in too few places. What changes?
+- A) Report a repeated key; skip the name-based order checks with one line when a file has no usable name; show a key outside `[A-Za-z0-9._-]{1,64}` as `<key>`; test with a marker planted in every value kind
+- B) A, and also name order entries by position and use dotted field paths for nested keys
+- C) No change
+
+[Suggested]: A
+[Justification]: A fixes real mistakes (a copy-pasted `name:` line, a cascading false issue) and closes the one path where arbitrary file text could reach the output. B's positions are harder to act on than the names FR-CHK.4 already allows, and no declared file has nested keys. C leaves them.
+[Answer]: A — approved (Gate 3).

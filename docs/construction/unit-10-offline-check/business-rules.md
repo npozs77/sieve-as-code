@@ -11,3 +11,6 @@ Unit 10 builds the addenda rows of Unit 1 BR-16, Unit 3 BR-21–23 and Unit 9 BR
 | BR-5 | The offline check runs before `_session` in the five wrappers of Unit 9 BR-22, so a failing check makes no subprocess call. A failing `plan` check writes the `invalid` record; if that write fails, the `ValidationError` is still raised (as `plan` does today). | FR-CHK.3, FR-PLAN.4 |
 | BR-6 | `check_declared` makes no subprocess call and no audit write, and creates no directory. | FR-CHK.1 |
 | BR-7 | A bad account name (FR-ACCT.5) is a `ValidationError`, exit 2, not an issue list. | FR-ACCT.5 |
+| BR-8 | Addendum (RVQ-Q47). A repeated YAML key in a file is one issue per repeat, field `-`, problem `duplicate key (line N)`; the file is then checked on its last values. | FR-CHK.2 |
+| BR-9 | Addendum (RVQ-Q47). A filter file with no usable `name` is not a declared filter: the order checks that name filters (unknown, missing) are skipped, and the one issue `order.yaml: sequence: not checked against filters — a filter file has no usable name` is reported once. A file with a usable name and other issues still takes part. | FR-CHK.2 |
+| BR-10 | Addendum (RVQ-Q47). An unknown key outside `[A-Za-z0-9._-]{1,64}` is shown as `<key>` in the field position. | FR-CHK.4 |

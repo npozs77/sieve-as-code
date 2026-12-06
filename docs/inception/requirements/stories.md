@@ -19,6 +19,7 @@ Acceptance criteria cite requirement IDs; they do not restate them.
 | US-2.3 | As a Filter Maintainer, I want a reorder shown as one change so that the diff stays readable. | One entry however many moved (FR-PLAN.2, FR-APPLY.2) |
 | US-2.4 | As a Filter Maintainer, I want filters removed from my files to be disabled, not deleted, so that I can recover. | Disable by default; delete needs override plus same-run backup (FR-APPLY.5) |
 | US-2.5 | As a Filter Maintainer, I want to know when the live account has drifted from my files so that I can reconcile. | Outcome `clean`/`drift`/`invalid` logged; second `apply` writes nothing (FR-PLAN.4, NFR-REL.1) |
+| US-2.6 | As a Filter Maintainer, I want to check my files offline and see every problem at once so that I fix them in one pass, before any session or write. | `check` exits 0 or 1, one line per issue; the same check runs first in plan, apply, import and apply-retroactive (FR-CHK.1–3, FR-DECL.8) |
 
 ## Epic 3 — Recovery
 

@@ -15,6 +15,10 @@
 | API surface | Yes | 10 CLI commands, documented library functions |
 | NFR impact | Yes | Safety (confirmations, backups), no-content logging |
 
+## Change: offline check (RVQ-Q46)
+
+Large (new command and API function). Impact: user-facing (`check`, exit codes, issue lines), API surface (`check_declared`, `ValidationError.issues`), data (audit lines gain `module`, `action`), validation scope (FR-DECL.8). One new unit; Units 1, 3 and 9 take spec addenda only. Risk: low-medium. The check moves ahead of the session in five API wrappers, so tests must prove no subprocess call precedes it; FR-DECL.8 can reject a script Proton would accept (accepted at Gate 1, RVQ-Q46.2).
+
 ## Risk Assessment
 
 | Attribute | Value |
@@ -47,6 +51,7 @@
 | Unit 7 — Import | 3, 4 | Medium |
 | Unit 8 — Retroactive run | 2, 4 | High |
 | Unit 9 — CLI and public API | 4–8 | Medium |
+| Unit 10 — Offline check and report-all validation (change RVQ-Q46) | 1, 3, 7, 9 | Medium |
 
 ### OPERATIONS PHASE
 

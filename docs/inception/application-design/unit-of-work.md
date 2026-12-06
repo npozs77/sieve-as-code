@@ -1,6 +1,6 @@
 # Units of Work — sieve-as-code
 
-9 units, ordered by dependency. Each is independently designable, buildable and testable. Paths are under `src/sieve_as_code/`; tests under `tests/unit/`.
+10 units, ordered by dependency (Unit 10 is change RVQ-Q46). Each is independently designable, buildable and testable. Paths are under `src/sieve_as_code/`; tests under `tests/unit/`.
 
 ---
 
@@ -120,6 +120,22 @@
 
 ---
 
+## Unit 10 — Offline check and report-all validation (change RVQ-Q46)
+
+**Capability**: FR-CHK.1–4, FR-DECL.5, FR-DECL.7, FR-DECL.8, FR-CLI.1, FR-CLI.2, NFR-SAFE.3
+**Components**: Model (`issues`), Declared, Audit (`module`, `action`), CLI, Public API
+**Delivers**:
+- `_declared.py` collects all issues; `check_declared`; the scanner reports every independent script fault and the non-plain `fileinto` target
+- `_model.py` `ValidationError.issues`; `_audit.py` `module` and `action`
+- `cli.py` `check`; `__init__.py` `check_declared`, `CheckReport`, and the offline check before the session in `plan` (audit-logging `invalid` on failure), `apply`, `import_live`, `import_sieve_files`, `apply_retroactive`
+- Tests: several faults in one load are all reported; exit codes; no subprocess call before the check passes, one case per wrapper; `plan` audit-logs `invalid`; a clean set passes; no content in issues; audit fields
+- README, CHANGELOG (0.1.0)
+
+**Input**: declared files · **Output**: issue lines, exit code
+**Addenda**: Units 1 (audit), 3 (validation) and 9 (CLI, API) get design-addendum rows only, approved at Gate 3; this unit builds them and updates their code summaries.
+
+---
+
 ## Build Order Summary
 
 ```
@@ -128,6 +144,7 @@ Phase 1: Boundaries      Unit 2 + Unit 3 (parallel, both need Unit 1)
 Phase 2: Core            Unit 4 → Unit 5
 Phase 3: Writes          Unit 6 + Unit 7 + Unit 8 (parallel after Units 4–5)
 Phase 4: Delivery        Unit 9
+Phase 5: Offline check   Unit 10 (depends on Units 1, 3, 7, 9)
 ```
 
 ---

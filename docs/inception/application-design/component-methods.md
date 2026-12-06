@@ -8,13 +8,14 @@ Public functions only. Signatures are design intent; Functional Design fixes the
 | model | `FilterOrder(sequence)` | Frozen dataclass of names |
 | model | `FilterSet(filters, order)` | Frozen dataclass; declared, live or snapshot state (Unit 4 design) |
 | settings | `resolve_account(name)`, `account_paths(account)`, `proton_cli()`, `retention()` | Read env vars; validate account name; build per-account paths; retention limits (Unit 1 design) |
-| audit | `record_write(audit_log, outcome, detail)`, `record_check(audit_log, outcome, detail)` | Append one line (Unit 1 design) |
+| audit | `record_write(audit_log, action, outcome, detail)`, `record_check(audit_log, outcome, detail)` | Append one line; adds `module` (all) and `action` (`write`) (Unit 1 design, RVQ-Q46) |
 | client | `connect(paths)` | Version, session and account-fingerprint checks (NFR-REL.2/3, FR-ACCT.4); returns `ProtonClient` (Unit 2 design) |
 | client | `ProtonClient.list_filters()`, `get_filter(...)`, `create_filter(...)`, `update_filter(...)`, `delete_filter(...)`, `enable_filter(...)`, `disable_filter(...)`, `reorder_filters(...)` | Filter operations; scripts via stdin |
 | client | `ProtonClient.list_labels()`, `list_folders()`, `create_label(...)`, `create_folder(...)` | Targets |
 | client | `ProtonClient.list_messages()`, `apply_retroactively(live_id)` | Retroactive support |
 | declared | `load_declared(paths)` ★, `load_local(paths)`, `free_filename(name, taken)` | Parse files into filters and order, validated |
-| declared | `validate_declared(filters, order)` ★ | Raise on any FR-DECL.5/7 failure |
+| declared | `validate_declared(filters, order)` ★ | Raise one `ValidationError` carrying every FR-DECL.5/7/8 issue |
+| declared | `check_declared(paths)` ★ | Issue lines (`tuple[str, ...]`, empty = clean) for the files on disk; no `proton-cli`, no audit (FR-CHK.1, FR-CHK.2) |
 | declared | `render(filters, order, paths)` | File contents; caller writes |
 | declared | `normalize_whitespace(script)` | Script as written to files |
 | declared | `script_facts(script)` | Required extensions and `fileinto` mailboxes (Unit 4 design) |
@@ -27,4 +28,4 @@ Public functions only. Signatures are design intent; Functional Design fixes the
 | sieve_eval | `compile_script(script)`, `evaluate(compiled, message)` | `CompiledScript` or `UnsupportedSieve` (in `model`); `Outcome` of targets, flags, expire (Unit 8 design) |
 | retroactive | `preview(paths, client, name)` ★, `run(paths, client, name, confirmed_name, reason)` ★, `status(paths, client, ref)` ★, `audit_all(paths, client)` ★ | Read-only `RetroPreview`; gated `RetroReport` with snapshot; `RetroStatus`; `RetroAudit` (Unit 8 design) |
 | cli | `main(argv=None) -> int` | Entry point; argparse dispatch, renders results, maps outcomes to exit codes 0/1/2/130 (Unit 9 design) |
-| public API | `discover`, `plan`, `apply`, `import_live`, `import_sieve_files`, `backup`, `backup_diff`, `restore`, `retroactive_preview`, `apply_retroactive`, `retroactive_status`, `retroactive_audit`, `load_declared`, `validate_declared` | Keyword-only wrappers in `__init__.py`; `backup` also prunes (Unit 9 design) |
+| public API | `discover`, `plan`, `apply`, `import_live`, `import_sieve_files`, `backup`, `backup_diff`, `restore`, `retroactive_preview`, `apply_retroactive`, `retroactive_status`, `retroactive_audit`, `load_declared`, `validate_declared`, `check_declared` | Keyword-only wrappers in `__init__.py`; `backup` also prunes (Unit 9 design) |

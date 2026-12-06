@@ -207,6 +207,14 @@ def _discover(args: argparse.Namespace) -> int:
     return 0
 
 
+def _check(args: argparse.Namespace) -> int:
+    """Unit 9 BR-21: issue lines only; exit 0 when clean, 1 with issues."""
+    report = api.check_declared(account=args.account)
+    for line in report.issues:
+        print(line)
+    return 0 if report.clean else 1
+
+
 def _plan(args: argparse.Namespace) -> int:
     """BR-7: exit 1 on drift, 0 when clean."""
     result = api.plan(account=args.account)
@@ -451,6 +459,7 @@ def _add_commands(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
         return parser
 
     add("discover", _discover, "print live filters in the declared format")
+    add("check", _check, "validate declared files offline; lists every issue")
     add("plan", _plan, "diff declared against live; changes nothing")
     add("apply", _apply, "write the plan to Proton after a snapshot")
     p = add("import", _import, "write live filters or .sieve files to declared files")

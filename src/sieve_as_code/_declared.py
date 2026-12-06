@@ -2,7 +2,7 @@
 
 import re
 import unicodedata
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -31,6 +31,18 @@ _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 @dataclass(frozen=True)
+class CheckReport:
+    """Issue lines (`<file>: <field>: <problem>`) of the declared files. FR-CHK.1."""
+
+    issues: tuple[str, ...]
+
+    @property
+    def clean(self) -> bool:
+        """True when there is no issue."""
+        return not self.issues
+
+
+@dataclass(frozen=True)
 class Mailbox:
     """A `fileinto` target; `name` is None when it is not a plain quoted string."""
 
@@ -47,7 +59,7 @@ class ScriptFacts:
 
 
 class _Scanner:
-    """One pass over a Sieve script for BR-16, BR-17 and facts; never judges grammar."""
+    """One pass over a Sieve script for BR-16, BR-17, BR-22, BR-23 and facts."""
 
     def __init__(self, text: str) -> None:
         self.text = text
@@ -61,30 +73,44 @@ class _Scanner:
         self.mailbox_line: int | None = None
         self.mailbox: str | None = None
         self.mailboxes: list[Mailbox] = []
+        self.found: list[tuple[int, str]] = []
 
-    def problem(self) -> str | None:
-        """First certain error as `line N: ...`, or None."""
-        while self.pos < len(self.text):
-            found = self._step()
-            if found:
-                return found
-        self._end_fileinto()
-        if self.open:
-            char, line = self.open[-1]
-            return f"line {line}: unbalanced {char!r}"
-        for name, line, extension in self.uses:
-            if extension not in self.required:
-                return f'line {line}: {name!r} needs require "{extension}"'
-        return None
+    def problems(self) -> list[str]:
+        """Every certain error as `line N: ...`, by line. Unit 3 BR-22.
 
-    def _step(self) -> str | None:
+        After an unterminated string, comment or `text:` block nothing later is
+        reliable, so the end-of-script checks are skipped.
+        """
+        stopped = False
+        while self.pos < len(self.text) and not stopped:
+            stopped = self._step()
+        if not stopped:
+            self._end_fileinto()
+            for char, line in self.open:
+                self.found.append((line, f"unbalanced {char!r}"))
+            for name, line, extension in self.uses:
+                if extension not in self.required:
+                    self.found.append((line, f'{name!r} needs require "{extension}"'))
+        for mailbox in self.mailboxes:
+            if mailbox.name is None:  # BR-23
+                self.found.append(
+                    (mailbox.line, "fileinto target is not a plain quoted string")
+                )
+        return [f"line {line}: {text}" for line, text in sorted(self.found)]
+
+    def _stop(self, line: int, text: str) -> bool:
+        self.found.append((line, text))
+        return True
+
+    def _step(self) -> bool:
+        """Advance one token; True when the scan cannot go on."""
         text, pos = self.text, self.pos
         char = text[pos]
         if char == "\n":
             self.line += 1
         elif char == "#":
             self.pos = text.find("\n", pos) if "\n" in text[pos:] else len(text)
-            return None
+            return False
         elif text.startswith("/*", pos):
             return self._skip_block_comment()
         elif char == '"':
@@ -93,7 +119,8 @@ class _Scanner:
             self.open.append((char, self.line))
             self.command_position = char == "{"
         elif char in "}]":
-            return self._close(char)
+            self._close(char)
+            return False
         elif char == ";":
             self._end_fileinto()
             self.command_position = True
@@ -101,21 +128,21 @@ class _Scanner:
         elif char == ":" and (tag := _WORD.match(text, pos + 1)):
             self._use_tag(tag.group().lower())
             self.pos = tag.end()
-            return None
+            return False
         elif word := _WORD.match(text, pos):
             return self._read_word(word)
         self.pos += 1
-        return None
+        return False
 
-    def _skip_block_comment(self) -> str | None:
+    def _skip_block_comment(self) -> bool:
         end = self.text.find("*/", self.pos + 2)
         if end == -1:
-            return f"line {self.line}: unterminated comment"
+            return self._stop(self.line, "unterminated comment")
         self.line += self.text.count("\n", self.pos, end)
         self.pos = end + 2
-        return None
+        return False
 
-    def _read_string(self) -> str | None:
+    def _read_string(self) -> bool:
         text, start = self.text, self.line
         pos = self.pos + 1
         while pos < len(text) and text[pos] != '"':
@@ -124,7 +151,7 @@ class _Scanner:
             self.line += text[pos : pos + 1] == "\n"
             pos += 1
         if pos >= len(text):
-            return f"line {start}: unterminated string"
+            return self._stop(start, "unterminated string")
         if self.in_require:
             self.required.add(text[self.pos + 1 : pos].lower())
         if self.mailbox_line is not None:
@@ -132,27 +159,27 @@ class _Scanner:
             self.mailbox = None if "${" in value else re.sub(r"\\(.)", r"\1", value)
         self.pos = pos + 1
         self.command_position = False
-        return None
+        return False
 
-    def _close(self, char: str) -> str | None:
+    def _close(self, char: str) -> None:
         if char == "]":
             self.mailbox = None
         else:
             self._end_fileinto()
         wanted = "{" if char == "}" else "["
-        if not self.open or self.open[-1][0] != wanted:
-            return f"line {self.line}: unbalanced {char!r}"
-        self.open.pop()
+        if self.open and self.open[-1][0] == wanted:
+            self.open.pop()
+        else:
+            self.found.append((self.line, f"unbalanced {char!r}"))
         self.command_position = char == "}"
         self.pos += 1
-        return None
 
     def _use_tag(self, tag: str) -> None:
         if tag in _TAG_EXTENSIONS:
             self.uses.append((f":{tag}", self.line, _TAG_EXTENSIONS[tag]))
         self.command_position = False
 
-    def _read_word(self, word: re.Match[str]) -> str | None:
+    def _read_word(self, word: re.Match[str]) -> bool:
         name = word.group().lower()
         self.pos = word.end()
         rest = self.text[self.pos :].split("\n", 1)[0]
@@ -165,10 +192,10 @@ class _Scanner:
             if name == "fileinto":
                 self.mailbox_line, self.mailbox = self.line, None
                 self.command_position = False
-                return None
+                return False
         self.mailbox = None
         self.command_position = False
-        return None
+        return False
 
     def _end_fileinto(self) -> None:
         """Unit 4 BR-17: the last argument before `;` or `}` is the mailbox."""
@@ -176,7 +203,7 @@ class _Scanner:
             self.mailboxes.append(Mailbox(self.mailbox_line, self.mailbox))
             self.mailbox_line = None
 
-    def _skip_text_block(self, rest_length: int) -> str | None:
+    def _skip_text_block(self, rest_length: int) -> bool:
         start = self.line
         lines = self.text[self.pos + rest_length :].split("\n")
         for count, body_line in enumerate(lines[1:], start=1):
@@ -186,19 +213,22 @@ class _Scanner:
                 self.pos += len(body_line)
                 self.mailbox = None
                 self.command_position = False
-                return None
-        return f"line {start}: unterminated text: block"
+                return False
+        return self._stop(start, "unterminated text: block")
 
 
-def _script_problem(script: str) -> str | None:
-    """BR-16, BR-17, BR-18: a certain structural error in `script`, else None."""
-    return _Scanner(script).problem()
+Issue = tuple[str, str]  # (file label, `<file>: <field>: <problem>`)
+
+
+def _issue(file: str, field: str, problem: str) -> Issue:
+    """FR-CHK.1: one issue line; it holds names and fixed wording only (BR-4)."""
+    return file, f"{file}: {field}: {problem}"
 
 
 def script_facts(script: str) -> ScriptFacts:
     """`require` extensions and `fileinto` targets of `script` (Unit 4 BR-17)."""
     scanner = _Scanner(script)
-    scanner.problem()
+    scanner.problems()
     return ScriptFacts(frozenset(scanner.required), tuple(scanner.mailboxes))
 
 
@@ -209,109 +239,197 @@ def normalize_whitespace(script: str) -> str:
     )
 
 
-def _check_filter(label: str, item: Filter) -> None:
-    """BR-4, BR-16, BR-17 for one filter; `label` names the file or filter."""
+def _check_filter(label: str, entry: Mapping[str, Any]) -> list[Issue]:
+    """BR-4, BR-16, BR-17, Unit 3 BR-22, BR-23 for one filter's fields."""
+    issues: list[Issue] = []
     for field in ("name", "raw_sieve"):
-        value: Any = getattr(item, field)
-        if not isinstance(value, str) or not value.strip():
-            raise ValidationError(f"{label}: '{field}' must be a non-blank string")
-    enabled: Any = item.enabled
-    if not isinstance(enabled, bool):
-        raise ValidationError(f"{label}: 'enabled' must be true or false")
-    if found := _script_problem(item.raw_sieve):
-        raise ValidationError(f"{label}: raw_sieve {found}")
+        if field not in entry:
+            issues.append(_issue(label, field, "missing field"))
+        elif not isinstance(entry[field], str) or not entry[field].strip():
+            issues.append(_issue(label, field, "must be a non-blank string"))
+    if not isinstance(entry.get("enabled", True), bool):
+        issues.append(_issue(label, "enabled", "must be true or false"))
+    script = entry.get("raw_sieve")
+    if isinstance(script, str) and script.strip():
+        found = _Scanner(script).problems()
+        issues += [_issue(label, "raw_sieve", problem) for problem in found]
+    return issues
 
 
-def _check_duplicates(filters: Sequence[Filter], labels: Sequence[str] | None) -> None:
-    """BR-6; `labels` are the file names when loaded from files."""
-    seen: dict[str, int] = {}
+def _filter_of(entry: Mapping[str, Any]) -> Filter | None:
+    """The filter behind `entry` when it has a usable name, so order checks can run."""
+    name, script = entry.get("name"), entry.get("raw_sieve")
+    if not isinstance(name, str) or not name.strip():
+        return None
+    enabled = entry.get("enabled", True)
+    return Filter(
+        name=name,
+        raw_sieve=script if isinstance(script, str) else "",
+        enabled=enabled if isinstance(enabled, bool) else True,
+    )
+
+
+def _check_duplicates(filters: Sequence[Filter], labels: Sequence[str]) -> list[Issue]:
+    """BR-6, Unit 3 BR-23: one issue on each later holder of a name."""
+    first: dict[str, int] = {}
+    issues: list[Issue] = []
     for index, item in enumerate(filters):
-        if item.name in seen:
-            where = f" ({labels[seen[item.name]]}, {labels[index]})" if labels else ""
-            raise ValidationError(f"duplicate filter name {item.name!r}{where}")
-        seen[item.name] = index
+        if item.name not in first:
+            first[item.name] = index
+        elif labels[first[item.name]] == labels[index]:
+            issues.append(_issue(labels[index], "name", "listed more than once"))
+        else:
+            earlier = labels[first[item.name]]
+            issues.append(_issue(labels[index], "name", f"duplicate of {earlier!r}"))
+    return issues
 
 
-def _check_order(filters: Sequence[Filter], order: FilterOrder, label: str) -> None:
+def _check_order(
+    filters: Sequence[Filter], order: FilterOrder, label: str
+) -> list[Issue]:
     """BR-8: the sequence lists every declared filter exactly once."""
     declared = {item.name for item in filters}
     listed: set[str] = set()
+    issues: list[Issue] = []
     for name in order.sequence:
         if name in listed:
-            raise ValidationError(f"{label}: 'sequence' lists {name!r} twice")
-        if name not in declared:
-            raise ValidationError(f"{label}: 'sequence' lists unknown filter {name!r}")
+            issues.append(_issue(label, "sequence", f"lists {name!r} twice"))
+        elif name not in declared:
+            issues.append(_issue(label, "sequence", f"lists unknown filter {name!r}"))
         listed.add(name)
     for name in sorted(declared - listed):
-        raise ValidationError(f"{label}: 'sequence' is missing filter {name!r}")
+        issues.append(_issue(label, "sequence", f"is missing filter {name!r}"))
+    return issues
+
+
+def _raise_issues(issues: Sequence[Issue]) -> None:
+    """FR-CHK.2: raise every issue together, by file then position."""
+    if issues:
+        lines = _lines(issues)
+        raise ValidationError("\n".join(lines), lines)
+
+
+def _lines(issues: Sequence[Issue]) -> tuple[str, ...]:
+    """Issue lines ordered by file label; the sort is stable, so by position within."""
+    return tuple(line for _, line in sorted(issues, key=lambda issue: issue[0]))
 
 
 def validate_declared(filters: Sequence[Filter], order: FilterOrder) -> None:
-    """Raise `ValidationError` on the first FR-DECL.5 or FR-DECL.7 failure. BR-9."""
-    for item in filters:
-        _check_filter(f"filter {item.name!r}", item)
-    _check_duplicates(filters, None)
-    _check_order(filters, order, "order")
+    """Raise one `ValidationError` with every FR-DECL.5, 7, 8 issue. Unit 3 BR-21."""
+    issues: list[Issue] = []
+    labels = [f"filter {item.name!r}" for item in filters]
+    for label, item in zip(labels, filters, strict=True):
+        entry = {
+            "name": item.name,
+            "raw_sieve": item.raw_sieve,
+            "enabled": item.enabled,
+        }
+        issues += _check_filter(label, entry)
+    issues += _check_duplicates(filters, labels)
+    issues += _check_order(filters, order, "order")
+    _raise_issues(issues)
 
 
-def _read_mapping(path: Path) -> dict[str, Any]:
+def _read_mapping(path: Path) -> tuple[dict[str, Any] | None, list[Issue]]:
+    """The YAML mapping in `path`, or an issue. BR-4: never the parser's own text."""
     try:
         parsed = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
-        raise ValidationError(f"{path.name}: cannot read as YAML ({error})") from error
+    except OSError as error:
+        return None, [_issue(path.name, "-", f"cannot be read ({error.strerror})")]
+    except UnicodeDecodeError:
+        return None, [_issue(path.name, "-", "is not valid UTF-8")]
+    except yaml.YAMLError as error:
+        mark = getattr(error, "problem_mark", None)
+        where = f" (line {mark.line + 1})" if mark is not None else ""
+        return None, [_issue(path.name, "-", f"cannot read as YAML{where}")]
     if not isinstance(parsed, dict):
-        raise ValidationError(f"{path.name}: must be a YAML mapping")
-    return parsed
+        return None, [_issue(path.name, "-", "must be a YAML mapping")]
+    return parsed, []
 
 
-def _load_filter(path: Path) -> Filter:
-    """BR-3, BR-4, BR-5, BR-16, BR-17 for one file."""
-    entry = _read_mapping(path)
-    for key in entry:
-        if key not in _FILTER_KEYS:
-            raise ValidationError(f"{path.name}: unknown key {key!r}")
-    for field in ("name", "raw_sieve"):
-        if field not in entry:
-            raise ValidationError(f"{path.name}: missing field '{field}'")
-    item = Filter(
-        name=entry["name"],
-        raw_sieve=entry["raw_sieve"],
-        enabled=entry.get("enabled", True),
-    )
-    _check_filter(path.name, item)
-    return item
+def _read_filter(path: Path) -> tuple[Filter | None, list[Issue]]:
+    """BR-1: BR-3, BR-4, BR-5, BR-16, BR-17 for one file."""
+    entry, issues = _read_mapping(path)
+    if entry is None:
+        return None, issues
+    issues += [
+        _issue(path.name, str(key), "unknown key")
+        for key in entry
+        if key not in _FILTER_KEYS
+    ]
+    return _filter_of(entry), issues + _check_filter(path.name, entry)
 
 
-def _load_order(path: Path) -> FilterOrder:
-    """BR-7."""
-    entry = _read_mapping(path)
+def _read_order(path: Path) -> tuple[FilterOrder | None, list[Issue]]:
+    """BR-2: BR-7 for the order file."""
+    entry, issues = _read_mapping(path)
+    if entry is None:
+        return None, issues
     if set(entry) != {"sequence"}:
-        raise ValidationError(f"{path.name}: must hold exactly the key 'sequence'")
+        return None, [_issue(path.name, "-", "must hold exactly the key 'sequence'")]
     names = entry["sequence"]
     if not isinstance(names, list) or not all(
         isinstance(name, str) and name.strip() for name in names
     ):
-        raise ValidationError(f"{path.name}: 'sequence' must be a list of filter names")
-    return FilterOrder(sequence=tuple(names))
+        return None, [_issue(path.name, "sequence", "must be a list of filter names")]
+    return FilterOrder(sequence=tuple(names)), []
+
+
+def _filter_files(paths: AccountPaths) -> list[Path]:
+    """BR-2: `*.yaml` files directly inside the filters directory, sorted."""
+    if not paths.filters_dir.is_dir():
+        return []
+    return sorted(path for path in paths.filters_dir.glob("*.yaml") if path.is_file())
+
+
+def _collect(
+    paths: AccountPaths, require_files: bool
+) -> tuple[list[Issue], list[Filter], FilterOrder | None]:
+    """Unit 10 BR-1 to BR-3: every issue of the declared files, read-only."""
+    issues: list[Issue] = []
+    if require_files:
+        for target, exists in (
+            (paths.filters_dir, paths.filters_dir.is_dir()),
+            (paths.order_file, paths.order_file.is_file()),
+        ):
+            if not exists:
+                issues.append(
+                    _issue(target.name, "-", "not found; run `import` or create it")
+                )
+    filters: list[Filter] = []
+    labels: list[str] = []
+    for path in _filter_files(paths):
+        item, found = _read_filter(path)
+        issues += found
+        if item is not None:
+            filters.append(item)
+            labels.append(path.name)
+    issues += _check_duplicates(filters, labels)
+    order = None
+    if paths.order_file.is_file():
+        order, found = _read_order(paths.order_file)
+        issues += found
+        if order is not None:
+            issues += _check_order(filters, order, paths.order_file.name)
+    return issues, filters, order
+
+
+def check_declared(
+    paths: AccountPaths, *, require_files: bool = True
+) -> tuple[str, ...]:
+    """Every issue of an account's declared files, empty when clean. FR-CHK.1, BR-6.
+
+    Reads files only: no `proton-cli` call, no audit line. `require_files=False`
+    skips an absent filters directory or order file (`import`, Unit 10 BR-3).
+    """
+    return _lines(_collect(paths, require_files)[0])
 
 
 def load_declared(paths: AccountPaths) -> tuple[list[Filter], FilterOrder]:
     """Parse and validate an account's filter files and order file. BR-1 to BR-9."""
-    if not paths.filters_dir.is_dir():
-        raise ValidationError(
-            f"filters directory {paths.filters_dir} not found; "
-            "run `sieve-as-code import` or create it"
-        )
-    if not paths.order_file.is_file():
-        raise ValidationError(
-            f"order file {paths.order_file} not found; "
-            "run `sieve-as-code import` or create it"
-        )
-    files = sorted(path for path in paths.filters_dir.glob("*.yaml") if path.is_file())
-    filters = [_load_filter(path) for path in files]
-    _check_duplicates(filters, [path.name for path in files])
-    order = _load_order(paths.order_file)
-    _check_order(filters, order, paths.order_file.name)
+    issues, filters, order = _collect(paths, True)
+    _raise_issues(issues)
+    assert order is not None  # no issues means the order file loaded
     return filters, order
 
 
@@ -379,12 +497,17 @@ def load_local(
     paths: AccountPaths,
 ) -> tuple[dict[Path, Filter], tuple[str, ...] | None]:
     """Filter files by path and the order sequence (None if absent). BR-19."""
-    files = (
-        sorted(path for path in paths.filters_dir.glob("*.yaml") if path.is_file())
-        if paths.filters_dir.is_dir()
-        else []
-    )
-    loaded = {path: _load_filter(path) for path in files}
-    _check_duplicates(list(loaded.values()), [path.name for path in files])
-    order = _load_order(paths.order_file) if paths.order_file.is_file() else None
+    issues: list[Issue] = []
+    loaded: dict[Path, Filter] = {}
+    for path in _filter_files(paths):
+        item, found = _read_filter(path)
+        issues += found
+        if item is not None:
+            loaded[path] = item
+    issues += _check_duplicates(list(loaded.values()), [path.name for path in loaded])
+    order = None
+    if paths.order_file.is_file():
+        order, found = _read_order(paths.order_file)
+        issues += found
+    _raise_issues(issues)
     return loaded, None if order is None else order.sequence

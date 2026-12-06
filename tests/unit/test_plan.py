@@ -453,7 +453,7 @@ def test_a_failing_audit_write_does_not_hide_the_validation_error(
 ) -> None:  # BR-13
     work_account.audit_log.parent.mkdir(parents=True, exist_ok=True)
     work_account.audit_log.mkdir()
-    with pytest.raises(ValidationError, match="filters directory") as caught:
+    with pytest.raises(ValidationError, match="filters: -: not found") as caught:
         plan(work_account, client)
     assert isinstance(caught.value.__cause__, SieveAsCodeError)
 

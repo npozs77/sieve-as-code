@@ -45,6 +45,7 @@ sieve-as-code plan                   # expect: outcome: clean
 sieve-as-code import                 # live filters -> declared files (--force to overwrite)
 sieve-as-code import --sieve a.sieve # plain .sieve files -> declared files
 sieve-as-code discover               # print live filters in the declared format
+sieve-as-code check                  # validate declared files offline, every issue listed; exit 1 on issues
 sieve-as-code plan                   # script diffs, declared vs live; changes nothing; exit 1 on drift
 sieve-as-code apply --yes            # snapshot, then write only what differs (--allow-delete removes live-only filters)
 sieve-as-code backup                 # snapshot live filters (--keep-days N, --keep-last N prune old ones)

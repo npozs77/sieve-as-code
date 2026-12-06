@@ -94,7 +94,7 @@ Rules:
 - When the tool writes a file, it turns tabs into spaces and removes trailing whitespace. Comparisons ignore these differences too.
 - When the tool names a file, it replaces `/`, `\` and a leading `.` with `_`, and adds ` (1)`, ` (2)` and so on if two names would collide, including names that differ only by case.
 
-Before any plan or apply, the files are checked for unbalanced braces or brackets, unterminated strings or comments, and these commands or tags used without their `require`:
+`sieve-as-code check` lists every problem in your files at once, one per line as `<file>: <field>: <problem>`, with no call to Proton; `plan`, `apply`, `import` and `apply-retroactive` run it first. It checks for unbalanced braces or brackets, unterminated strings or comments, and these commands or tags used without their `require`:
 
 | Used | Needs |
 |------|-------|
@@ -103,7 +103,7 @@ Before any plan or apply, the files are checked for unbalanced braces or bracket
 | `addflag`, `setflag`, `removeflag` | `imap4flags` |
 | `:copy`, `:regex` | `copy`, `regex` |
 
-This is not a full Sieve check: Proton has the last word. In an enabled filter, each `fileinto` target must also be a plain quoted string.
+This is not a full Sieve check: Proton has the last word. In every filter, enabled or not, each `fileinto` target must also be a plain quoted string. After an unterminated string, comment or `text:` block the rest of that script is not judged.
 
 ## Commands
 
@@ -114,6 +114,7 @@ Every command accepts `--account NAME` and prints the account and its fingerprin
 | `discover` | Prints your live filters in the file format | nothing |
 | `import [NAME] [--force]` | Writes live filters, or one of them, to local files | local files |
 | `import --sieve FILE... [--force]` | Turns `.sieve` files into filter files, named after each file | local files |
+| `check` | Validates your files offline and lists every problem; prints no account line, only the problems | nothing |
 | `plan` | Shows how Proton differs from your files | nothing |
 | `apply [--yes] [--allow-delete]` | Makes Proton match your files | **Proton** |
 | `backup [--keep-days N] [--keep-last N]` | Saves a snapshot of the live filters | local state |
@@ -134,7 +135,7 @@ Every command accepts `--account NAME` and prints the account and its fingerprin
 | 2 | Wrong usage or invalid input |
 | 130 | Interrupted |
 
-`plan` exits 1 when Proton differs from your files, so a script can use it to detect changes. `backup-diff` exits 0 even when the snapshots differ.
+`plan` exits 1 when Proton differs from your files, so a script can use it to detect changes. `check` exits 1 when it lists issues. Every command that reads your files (`plan`, `apply`, `import`, `apply-retroactive`) runs the same check first and, when it finds issues, stops before it calls Proton and exits 2 with the same lines. `backup-diff` exits 0 even when the snapshots differ.
 
 ### import
 
@@ -291,6 +292,7 @@ if result.outcome == "drift":
 |----------|--------|
 | `discover()`, `load_declared()` | `FilterSet` |
 | `validate_declared(declared)` | `None`, or raises `ValidationError` |
+| `check_declared()` | `CheckReport` (`issues`, `clean`); offline |
 | `plan()`, `backup_diff(a, b)` | `PlanResult` |
 | `apply(confirmed=, allow_delete=)` | `ApplyReport` |
 | `restore(ref=None, confirmed=)` | `RestoreReport` |
@@ -301,7 +303,7 @@ if result.outcome == "drift":
 | `retroactive_status(ref=None)` | `RetroStatusReport` |
 | `retroactive_audit()` | `RetroAudit` |
 
-A refused or partly failed write does not raise: check `report.ok`. Other errors raise a subclass of `SieveAsCodeError`, such as `ValidationError`, `ClientError` or `BackupError`.
+A `ValidationError` for your files carries every problem in `error.issues`. A refused or partly failed write does not raise: check `report.ok`. Other errors raise a subclass of `SieveAsCodeError`, such as `ValidationError`, `ClientError` or `BackupError`.
 
 Versions follow semantic versioning. Until 1.0 the API and command options may still change, with an entry in the [changelog](../CHANGELOG.md).
 

@@ -48,3 +48,5 @@ No gaps.
 - The live smoke case for a rejected script (NFR-TEST.2) is built with the live suite, not in this unit.
 - `_Scanner` is a class because it holds scan state across eight methods (position, line, bracket stack, `require` set).
 - `load_declared` does its own file-aware duplicate check (BR-6 names both files); `validate_declared` repeats it by name for in-memory callers.
+
+- Addendum Unit 3 BR-21 to BR-23 built in Unit 10: `check_declared`, collecting `_Scanner.problems`; `validate_declared` and `load_declared` raise every issue together. See `unit-10-offline-check/summary.md`.

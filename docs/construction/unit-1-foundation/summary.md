@@ -62,3 +62,5 @@ No gaps. FR-ACCT.3 and FR-ACCT.4 belong to Units 9 and 2.
 - `ruff`/`black` line length 88; ruff rules `E F I B UP SIM`.
 - Integration verification: `.github/workflows/ci.yaml` gained the build stage and tag (`v*`) trigger the implementation plan lists.
 - Defect (RVQ-Q42): audit times keep microseconds, so runs order against snapshot times; `_audit.py:_append`. Test: `test_record_has_exactly_four_keys_and_matching_kind`.
+
+- Addendum Unit 1 BR-16 built in Unit 10: `module` and `action` fields; `_audit.py:_append`, `record_write`. Tests: `test_audit.py`.

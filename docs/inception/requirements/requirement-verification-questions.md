@@ -420,3 +420,14 @@ Replaces the version in Q9; its warn-and-continue behaviour stays. A tool that w
 [Suggested]: A
 [Justification]: A supports one version line, the one in use. B blocks work for a fix this library does not depend on; a consumer can enforce its own floor. C costs a second round of live tests for no consumer.
 [Answer]: A — approved (Gate 3).
+
+### Q46. Change: offline check, all issues in one run, and the audit-log fields
+Validation raises on the first fault, and `plan`/`apply` open a session (`proton-cli` calls) before they validate. A consumer of this library also needs one offline command that lists every problem, and an audit log that a tool merging logs from several programs can group by program and action. Four decisions:
+1. Where does the check run? A) a `check` command plus first step of plan, apply, import and apply-retroactive, before the session; B) `check` only.
+2. Is a `fileinto` target that is not one plain quoted string an error at load? Today only `plan` rejects it, and only for enabled filters. A) yes, for every filter, at load (narrows FR-DECL.7's "never rejects what it cannot prove wrong"); B) no, keep it a plan-time error for enabled filters.
+3. What does a failing pre-check exit with? A) 2, as every `ValidationError` today; B) 1.
+4. Audit-log shape? A) keep `ts`, `kind`, `outcome`, `detail`; add `module` (`sieve-as-code`) to every line and `action` (the command: `apply`, `restore`, `backup`, `prune`, `apply-retroactive`) to `write` lines only; B) rename `outcome` to `action`; C) no change.
+
+[Suggested]: 1 A, 2 A, 3 A, 4 A
+[Justification]: 1 A removes the case of a session opened for files that cannot be applied. 2 A: `plan` already refuses such a target, so the check would otherwise pass files that `plan` then rejects; A moves that refusal into the offline check. The cost is that a disabled filter with such a target is now rejected too. 3 A: `check` is the only command whose job is to report issues, so it alone uses 1; other commands keep their error contract. 4 A is additive: existing lines and `writes()` readers keep working, and a reader that sorts by `ts` and ignores unknown fields can group by `module` and `action`. B would change the meaning of stored lines; C leaves logs ungroupable. Our `ts` has microseconds and our `check` outcomes include `refused`, `audited` and `unchanged`; a merging reader must not validate them.
+[Answer]: 1 A, 2 A, 3 A, 4 A — approved (Gate 1).

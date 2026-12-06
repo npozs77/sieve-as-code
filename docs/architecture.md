@@ -34,10 +34,10 @@ All code is in `src/sieve_as_code/`. Modules are functions plus frozen dataclass
 
 | Module | Responsibility |
 |--------|----------------|
-| `__init__.py` | Public API: resolves the account, connects, calls one internal function |
+| `__init__.py` | Public API: resolves the account, runs the offline check where a command reads declared files, connects, calls one internal function |
 | `cli.py` | Argument parsing, printed output, prompts, exit codes |
 | `_client.py` | Runs `proton`; version, session and account checks; one method per operation |
-| `_declared.py` | Loads, validates and renders filter and order files |
+| `_declared.py` | Loads, renders and validates filter and order files; `check_declared` collects every issue offline |
 | `_live.py` | Reads live filters and mailboxes; numbers duplicate names |
 | `_plan.py` | Compares two filter sets; finds missing folders and labels |
 | `_apply.py` | Turns a plan into ordered writes and accounts for failures |
@@ -73,8 +73,8 @@ graph TD
 
 ```mermaid
 flowchart TD
-    A["plan / apply"] --> B["load and validate declared files"]
-    B --> C["read live filters, folders, labels"]
+    A["plan / apply"] --> B["offline check of declared files, before any proton call"]
+    B --> C["connect, read live filters, folders, labels"]
     C --> D["diff"]
     D --> E{"apply with changes?"}
     E -->|"no"| F["report"]
@@ -119,7 +119,7 @@ flowchart TD
 | Account marker | `<filters root>/<account>/account.id` | fingerprint text |
 | Filter snapshots | `<state root>/<account>/backups/<UTC time>.json` | `format`, `created`, `account`, `fingerprint`, `filters`, `renames`, `checksum` |
 | Run snapshots | `<state root>/<account>/retroactive/<UTC time>.json` | `format`, `created`, `account`, `fingerprint`, `filter`, `script_sha256`, `messages` (ID to planned actions), `checksum` |
-| Audit log | `<state root>/<account>/audit.log` | one JSON object per line: `ts`, `kind`, `outcome`, `detail` |
+| Audit log | `<state root>/<account>/audit.log` | one JSON object per line: `ts`, `kind`, `module` (`sieve-as-code`), `action` (write lines only: the command), `outcome`, `detail` |
 
 Snapshots are created exclusively with owner-only permissions, never over an existing file, and are verified by format version, checksum and account on reading. The checksum detects damage and accidental edits; it is not a signature. Filter snapshots are not encrypted and contain full scripts. Declared files are each replaced atomically, but an import of several files is not one transaction.
 

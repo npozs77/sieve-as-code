@@ -92,10 +92,10 @@ def test_load_returns_filters_and_order(paths: AccountPaths) -> None:
 
 
 def test_load_missing_directory_or_order_file_names_path(paths: AccountPaths) -> None:
-    with pytest.raises(ValidationError, match="filters directory .*filters"):
+    with pytest.raises(ValidationError, match="filters: -: not found"):
         load_declared(paths)
     paths.filters_dir.mkdir()
-    with pytest.raises(ValidationError, match="order file .*order.yaml"):
+    with pytest.raises(ValidationError, match="order.yaml: -: not found"):
         load_declared(paths)
 
 
@@ -122,17 +122,17 @@ def test_load_file_name_does_not_matter(paths: AccountPaths) -> None:
 @pytest.mark.parametrize(
     ("content", "message"),
     [
-        ("name: [", "bad.yaml: cannot read as YAML"),
-        ("- a\n- b\n", "bad.yaml: must be a YAML mapping"),
-        ("", "bad.yaml: must be a YAML mapping"),
-        (entry("a", tags="x"), "bad.yaml: unknown key 'tags'"),
-        ({"raw_sieve": "keep;"}, "bad.yaml: missing field 'name'"),
-        ({"name": "a"}, "bad.yaml: missing field 'raw_sieve'"),
-        (entry("  "), "bad.yaml: 'name' must be a non-blank string"),
-        (entry(5), "bad.yaml: 'name' must be a non-blank string"),  # type: ignore[arg-type]
-        (entry("a", " \n\t"), "bad.yaml: 'raw_sieve' must be a non-blank string"),
-        (entry("a", None), "bad.yaml: 'raw_sieve' must be a non-blank string"),  # type: ignore[arg-type]
-        (entry("a", enabled="yes"), "bad.yaml: 'enabled' must be true or false"),
+        ("name: [", "bad.yaml: -: cannot read as YAML"),
+        ("- a\n- b\n", "bad.yaml: -: must be a YAML mapping"),
+        ("", "bad.yaml: -: must be a YAML mapping"),
+        (entry("a", tags="x"), "bad.yaml: tags: unknown key"),
+        ({"raw_sieve": "keep;"}, "bad.yaml: name: missing field"),
+        ({"name": "a"}, "bad.yaml: raw_sieve: missing field"),
+        (entry("  "), "bad.yaml: name: must be a non-blank string"),
+        (entry(5), "bad.yaml: name: must be a non-blank string"),  # type: ignore[arg-type]
+        (entry("a", " \n\t"), "bad.yaml: raw_sieve: must be a non-blank string"),
+        (entry("a", None), "bad.yaml: raw_sieve: must be a non-blank string"),  # type: ignore[arg-type]
+        (entry("a", enabled="yes"), "bad.yaml: enabled: must be true or false"),
     ],
 )
 def test_load_rejects_bad_file_naming_file_and_field(
@@ -146,7 +146,7 @@ def test_load_rejects_bad_file_naming_file_and_field(
 def test_load_binary_file_is_a_validation_error(paths: AccountPaths) -> None:
     write_files(paths, {}, {"sequence": []})
     (paths.filters_dir / "bad.yaml").write_bytes(b"\xff\xfe\x00")
-    with pytest.raises(ValidationError, match="bad.yaml: cannot read"):
+    with pytest.raises(ValidationError, match="bad.yaml: -: is not valid UTF-8"):
         load_declared(paths)
 
 
@@ -167,7 +167,9 @@ def test_load_keeps_script_exactly_as_written(
 
 def test_duplicate_names_across_files_name_both_files(paths: AccountPaths) -> None:
     write_files(paths, {"one": entry("a"), "two": entry("a")}, {"sequence": ["a"]})
-    with pytest.raises(ValidationError, match=r"'a' \(one.yaml, two.yaml\)"):
+    with pytest.raises(
+        ValidationError, match="two.yaml: name: duplicate of 'one.yaml'"
+    ):
         load_declared(paths)
 
 
@@ -181,15 +183,15 @@ def test_names_differing_in_case_are_two_filters(paths: AccountPaths) -> None:
 @pytest.mark.parametrize(
     ("order", "message"),
     [
-        (None, "order.yaml: must be a YAML mapping"),
-        ({"sequence": ["a"], "extra": 1}, "order.yaml: must hold exactly the key"),
-        ({"order": ["a"]}, "order.yaml: must hold exactly the key"),
-        ({"sequence": "a"}, "order.yaml: 'sequence' must be a list"),
-        ({"sequence": ["a", 3]}, "order.yaml: 'sequence' must be a list"),
-        ({"sequence": ["a", " "]}, "order.yaml: 'sequence' must be a list"),
-        ({"sequence": ["a", "a"]}, "order.yaml: 'sequence' lists 'a' twice"),
-        ({"sequence": ["a", "ghost"]}, "order.yaml: 'sequence' lists unknown filter"),
-        ({"sequence": []}, "order.yaml: 'sequence' is missing filter 'a'"),
+        (None, "order.yaml: -: must be a YAML mapping"),
+        ({"sequence": ["a"], "extra": 1}, "order.yaml: -: must hold exactly the key"),
+        ({"order": ["a"]}, "order.yaml: -: must hold exactly the key"),
+        ({"sequence": "a"}, "order.yaml: sequence: must be a list"),
+        ({"sequence": ["a", 3]}, "order.yaml: sequence: must be a list"),
+        ({"sequence": ["a", " "]}, "order.yaml: sequence: must be a list"),
+        ({"sequence": ["a", "a"]}, "order.yaml: sequence: lists 'a' twice"),
+        ({"sequence": ["a", "ghost"]}, "order.yaml: sequence: lists unknown filter"),
+        ({"sequence": []}, "order.yaml: sequence: is missing filter 'a'"),
     ],
 )
 def test_load_rejects_bad_order_file(
@@ -204,20 +206,25 @@ def test_load_rejects_bad_order_file(
 def test_validate_checks_in_memory_filters_like_loaded_ones() -> None:
     order = FilterOrder(("a",))
     validate_declared([Filter("a", "keep;")], order)
-    with pytest.raises(ValidationError, match="filter 'a': 'raw_sieve' must be"):
+    with pytest.raises(ValidationError, match="filter 'a': raw_sieve: must be"):
         validate_declared([Filter("a", " ")], order)
-    with pytest.raises(ValidationError, match="filter ' ': 'name' must be"):
+    with pytest.raises(ValidationError, match="filter ' ': name: must be"):
         validate_declared([Filter(" ", "keep;")], order)
-    with pytest.raises(ValidationError, match="duplicate filter name 'a'$"):
+    with pytest.raises(
+        ValidationError, match="filter 'a': name: listed more than once"
+    ):
         validate_declared([Filter("a", "keep;"), Filter("a", "stop;")], order)
-    with pytest.raises(ValidationError, match="order: 'sequence' is missing"):
+    with pytest.raises(ValidationError, match="order: sequence: is missing"):
         validate_declared([Filter("a", "keep;")], FilterOrder(()))
 
 
-def test_first_failure_wins_script_before_duplicates() -> None:
+def test_script_and_duplicate_faults_are_reported_together() -> None:  # Unit 10 BR-1
     filters = [Filter("a", "keep;"), Filter("a", "if true {")]
-    with pytest.raises(ValidationError, match="unbalanced"):
+    with pytest.raises(ValidationError) as error:
         validate_declared(filters, FilterOrder(("a",)))
+    assert len(error.value.issues) == 2
+    assert "unbalanced" in "".join(error.value.issues)
+    assert "listed more than once" in "".join(error.value.issues)
 
 
 @pytest.mark.parametrize(

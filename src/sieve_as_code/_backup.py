@@ -155,7 +155,7 @@ def write_backup(paths: AccountPaths, client: ProtonClient) -> Snapshot:
     document = _document(state, created, paths, client.fingerprint)
     path = paths.backups_dir / now.strftime(SNAPSHOT_TIME)
     create_exclusive(path, json.dumps(document, indent=2) + "\n")
-    record_write(paths.audit_log, "backup", _detail(path, state))
+    record_write(paths.audit_log, "backup", "backup", _detail(path, state))
     return Snapshot(path, created, paths.account, client.fingerprint, state)
 
 
@@ -302,7 +302,7 @@ def prune_backups(paths: AccountPaths, keep: Retention) -> tuple[str, ...]:
         removed.append(name)
     if removed:
         counts = {"removed": len(removed), "kept": len(files) - len(removed)}
-        record_write(paths.audit_log, "prune", counts)
+        record_write(paths.audit_log, "prune", "prune", counts)
     if failure is not None:
         raise BackupError(
             f"cannot remove {paths.backups_dir / doomed[len(removed)]}: "

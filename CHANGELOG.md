@@ -11,6 +11,7 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 ### Commands
 
 - `discover`: print live filters in the declared format. Filters sharing a name are shown as `name`, `name (1)`, …; nothing in Proton is renamed.
+- `check`: validate the declared files and the order file offline: no `proton-cli` call, no session, no audit line. Lists every problem, one per line as `<file>: <field>: <problem>`, and nothing else; exits 0 when clean, 1 with issues. `plan`, `apply`, `import` and `apply-retroactive` run the same check first, before any `proton-cli` call or write, and stop with the same lines (exit 2; `import` and `apply-retroactive` skip an absent filters directory or order file).
 - `plan`: diff declared against live without changing anything. Lists missing folders and labels, creates (with their script), content changes (as a unified diff), `enabled` changes, one reorder (shown as a diff of the order, in every command that shows one), and enabled live-only filters; the `apply` and `restore` plans show the same and name what happens to each live-only filter (`disable:`, `delete:`). Exits 1 on drift, 0 when clean. Flags destructive extensions such as `vnd.proton.expire`. The outcome (`clean`, `drift`) is audit-logged.
 - `apply [--yes] [--allow-delete]`: shows the plan and refuses to write without `--yes`. Snapshots first, writes only what differs, and stops at the first failure with a report of succeeded, failed and not attempted. Live-only filters are disabled, not deleted, unless `--allow-delete`. A repeat `apply` with no changes writes nothing.
 - `import [NAME] [--force]` and `import --sieve FILE…`: write live filters or plain `.sieve` files into the declared files. For differing local files it shows the script, `enabled` and order differences, and refuses without `--force`; it says `no changes` when there is nothing to write. Local-only filters are never deleted.
@@ -27,14 +28,14 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - No write to Proton without a plan and `--yes` (or the typed confirmation).
 - Snapshots are versioned, checksummed, owner-only and never overwrite an existing file; reading verifies version and checksum.
 - Account guard: each account has a fingerprint (first 12 hex characters of a SHA-256 of the Proton account id, never the email). A profile signed in to a different account stops every command, and `restore`, `backup-diff` and `retroactive-status` refuse a foreign snapshot.
-- Audit log per account: append-only JSON lines with names, counts, outcome and timestamp; never scripts, senders or subjects (the terminal plans do show scripts).
+- Audit log per account: append-only JSON lines with timestamp, kind, `module` (`sieve-as-code`), outcome and detail, plus `action` (the command) on write lines; names and counts only, never scripts, senders or subjects (the terminal plans do show scripts).
 - Scripts reach `proton-cli` on stdin only; sessions are checked before every command and nothing prompts interactively. A `proton-cli` older than the tested 5.7.0 is unsupported: it warns on stderr and continues.
 - Error messages carry only one line of `proton`'s diagnostic (its `Error:` line, else the first), capped at 200 characters. A retroactive run waits up to 120 seconds for `proton`, other commands 30 (message listings 120).
 
 ### Declared files
 
 - One YAML file per filter (`name`, `raw_sieve`, optional `enabled`) plus an order file; all are validated before any plan or write, with errors naming the file and field.
-- Structural checks on scripts: unbalanced braces or brackets, unterminated strings or comments, and extension commands used without `require`. Proton stays the authority on everything else.
+- Structural checks on scripts: unbalanced braces or brackets, unterminated strings or comments, and extension commands used without `require`, and a `fileinto` target that is not one plain quoted string. Every problem is reported in one run, never the script text. Proton stays the authority on everything else.
 - Per account: `<SIEVE_AS_CODE_FILTERS_DIR>/<account>/filters/*.yaml` and `order.yaml`; state in `<SIEVE_AS_CODE_STATE_DIR>/<account>/` (`backups/`, `retroactive/`, `audit.log`). Account names with a path separator, `..` or a leading `.` are rejected.
 - Configuration by environment variables only (`.env.example` lists them); there is no `.env` loader.
 
@@ -45,7 +46,7 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 
 ### Python API
 
-- `sieve_as_code.__all__` is the whole public surface: 14 functions (`discover`, `plan`, `apply`, `import_live`, `import_sieve_files`, `backup`, `backup_diff`, `restore`, `retroactive_preview`, `apply_retroactive`, `retroactive_status`, `retroactive_audit`, `load_declared`, `validate_declared`), frozen result dataclasses and the errors `SieveAsCodeError`, `ValidationError`, `ClientError`, `BackupError`.
+- `sieve_as_code.__all__` is the whole public surface: 15 functions (`discover`, `plan`, `apply`, `import_live`, `import_sieve_files`, `backup`, `backup_diff`, `restore`, `retroactive_preview`, `apply_retroactive`, `retroactive_status`, `retroactive_audit`, `load_declared`, `validate_declared`, `check_declared`), frozen result dataclasses and the errors `SieveAsCodeError`, `ValidationError`, `ClientError`, `BackupError`.
 - Subjects are positional, everything else keyword-only; each function resolves the account, connects and checks it. Paths and the client are not part of the API. Results only gain fields with defaults.
 
 ### Documentation

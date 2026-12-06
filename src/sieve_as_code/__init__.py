@@ -21,8 +21,10 @@ from sieve_as_code import (
     _retroactive,
 )
 from sieve_as_code._apply import Action, ApplyReport, FailedAction
+from sieve_as_code._audit import record_check
 from sieve_as_code._backup import Snapshot
 from sieve_as_code._client import ProtonClient, connect
+from sieve_as_code._declared import CheckReport
 from sieve_as_code._importer import ImportReport
 from sieve_as_code._model import (
     BackupError,
@@ -63,6 +65,7 @@ __all__ = [
     "ApplyReport",
     "AuditRow",
     "BackupError",
+    "CheckReport",
     "ClientError",
     "EarlierRun",
     "Entry",
@@ -93,6 +96,7 @@ __all__ = [
     "apply_retroactive",
     "backup",
     "backup_diff",
+    "check_declared",
     "discover",
     "import_live",
     "import_sieve_files",
@@ -117,6 +121,33 @@ def _session(account: str | None) -> tuple[AccountPaths, ProtonClient]:
     return paths, connect(paths)
 
 
+def _checked_paths(
+    account: str | None, *, require_files: bool = True, audit_invalid: bool = False
+) -> AccountPaths:
+    """FR-CHK.3: the account's paths once the offline check passes. Unit 10 BR-5."""
+    paths = _paths(account)
+    issues = _declared.check_declared(paths, require_files=require_files)
+    if issues:
+        error = ValidationError("\n".join(issues), issues)
+        if audit_invalid:
+            try:
+                record_check(paths.audit_log, "invalid", {})
+            except SieveAsCodeError as audit_failure:
+                raise error from audit_failure
+        raise error
+    return paths
+
+
+def _checked_session(
+    account: str | None, *, require_files: bool = True, audit_invalid: bool = False
+) -> tuple[AccountPaths, ProtonClient]:
+    """The checked paths and a connected client; nothing is called before the check."""
+    paths = _checked_paths(
+        account, require_files=require_files, audit_invalid=audit_invalid
+    )
+    return paths, connect(paths)
+
+
 def discover(*, account: str | None = None) -> FilterSet:
     """Read all live filters in order; duplicate names are numbered (`renames`)."""
     return _live.discover(_session(account)[1])
@@ -124,7 +155,7 @@ def discover(*, account: str | None = None) -> FilterSet:
 
 def plan(*, account: str | None = None) -> PlanResult:
     """Diff declared against live state; changes nothing in Proton."""
-    return _plan.plan(*_session(account))
+    return _plan.plan(*_checked_session(account, audit_invalid=True))
 
 
 def apply(
@@ -134,7 +165,7 @@ def apply(
     allow_delete: bool = False,
 ) -> ApplyReport:
     """Write the declared filters to Proton after a snapshot; needs `confirmed`."""
-    paths, client = _session(account)
+    paths, client = _checked_session(account)
     return _apply.apply_plan(paths, client, confirmed, allow_delete)
 
 
@@ -142,7 +173,7 @@ def import_live(
     name: str | None = None, *, account: str | None = None, force: bool = False
 ) -> ImportReport:
     """Write live filters (all, or `name`) into the declared files."""
-    paths, client = _session(account)
+    paths, client = _checked_session(account, require_files=False)
     return _importer.import_live(paths, client, name, force)
 
 
@@ -150,7 +181,8 @@ def import_sieve_files(
     sources: Sequence[Path], *, account: str | None = None, force: bool = False
 ) -> ImportReport:
     """Write plain `.sieve` files into the declared files, named by file name."""
-    return _importer.import_sieve_files(_paths(account), sources, force)
+    paths = _checked_paths(account, require_files=False)
+    return _importer.import_sieve_files(paths, sources, force)
 
 
 def _limit(name: str, value: int | None) -> int | None:
@@ -207,7 +239,7 @@ def apply_retroactive(
     name: str, *, confirmed_name: str, reason: str, account: str | None = None
 ) -> RetroReport:
     """Run one filter on existing mail; `confirmed_name` must equal `name`."""
-    paths, client = _session(account)
+    paths, client = _checked_session(account, require_files=False)
     return _retroactive.run(paths, client, name, confirmed_name, reason)
 
 
@@ -236,3 +268,8 @@ def load_declared(*, account: str | None = None) -> FilterSet:
 def validate_declared(declared: FilterSet) -> None:
     """Raise `ValidationError` when `declared` is not a valid declared set."""
     _declared.validate_declared(declared.filters, declared.order)
+
+
+def check_declared(*, account: str | None = None) -> CheckReport:
+    """Every issue in the declared files; offline, no session, no audit line."""
+    return CheckReport(_declared.check_declared(_paths(account)))

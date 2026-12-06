@@ -1,5 +1,6 @@
 """Filter data types and the package's base errors."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 
@@ -8,7 +9,15 @@ class SieveAsCodeError(Exception):
 
 
 class ValidationError(SieveAsCodeError):
-    """Bad declared input, account name or configuration (CLI exit code 2)."""
+    """Bad declared input, account name or configuration (CLI exit code 2).
+
+    `issues` holds the `<file>: <field>: <problem>` lines when the error reports
+    declared-file issues (FR-CHK.2), else it is empty.
+    """
+
+    def __init__(self, message: str, issues: Sequence[str] = ()) -> None:
+        super().__init__(message)
+        self.issues = tuple(issues)
 
 
 class ClientError(SieveAsCodeError):

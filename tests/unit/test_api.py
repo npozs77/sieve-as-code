@@ -19,6 +19,7 @@ FUNCTIONS = [
     "apply_retroactive",
     "backup",
     "backup_diff",
+    "check_declared",
     "discover",
     "import_live",
     "import_sieve_files",

@@ -572,8 +572,9 @@ def test_retroactive_status_shows_gone_unchecked_and_the_expiry_note(
 
 
 def test_plain_errors_name_the_problem_and_exit_one(
-    run: Any, fake_proton: FakeProton
+    run: Any, fake_proton: FakeProton, env: AccountPaths
 ) -> None:  # BR-6
+    declare(env)
     fake_proton.signed_in = False
     code, out, err = run("plan")
     assert code == 1 and err.startswith("error: ") and out == ""
@@ -589,8 +590,10 @@ def test_validation_errors_exit_two(run: Any, env: AccountPaths) -> None:  # BR-
 
 
 def test_interrupt_exits_130_without_a_traceback(
-    run: Any, monkeypatch: pytest.MonkeyPatch
+    run: Any, monkeypatch: pytest.MonkeyPatch, env: AccountPaths
 ) -> None:  # BR-6
+    declare(env)
+
     def interrupt(*args: Any, **kwargs: Any) -> None:
         raise KeyboardInterrupt
 
@@ -729,3 +732,34 @@ def test_the_preview_shows_what_earlier_runs_cover_and_still_asks(
     out = run("apply-retroactive", "mine")[1]
     assert "mine: 1 messages with new changes" in out and "nothing new" not in out
     assert len([c for c in fake_proton.calls if c.verb == "apply"]) == 3
+
+
+def test_check_prints_only_issue_lines_and_exits_one(
+    run: Any, env: AccountPaths, fake_proton: FakeProton
+) -> None:  # Unit 9 BR-21
+    declare(env, a="if true {", b="keep;")
+    (env.filters_dir / "c.yaml").write_text("name: c\nraw_sieve: ' '\n")
+    code, out, err = run("check")
+    assert code == 1 and err == ""
+    assert out.splitlines() == [
+        "a.yaml: raw_sieve: line 1: unbalanced '{'",
+        "c.yaml: raw_sieve: must be a non-blank string",
+        "order.yaml: sequence: is missing filter 'c'",
+    ]
+    assert fake_proton.calls == [] and not env.audit_log.exists()
+
+
+def test_check_exits_zero_and_prints_nothing_when_clean(
+    run: Any, env: AccountPaths, fake_proton: FakeProton
+) -> None:  # Unit 9 BR-21
+    declare(env, a="keep;")
+    assert run("check") == (0, "", "")
+    assert fake_proton.calls == []
+
+
+def test_check_with_a_bad_account_exits_two(run: Any) -> None:  # Unit 10 BR-7
+    assert run("check", "--account", "../x")[0] == 2
+
+
+def test_check_is_a_listed_command(run: Any) -> None:  # FR-CLI.1
+    assert "check" in run("--help")[1]

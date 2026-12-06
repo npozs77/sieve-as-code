@@ -183,7 +183,7 @@ def _audit(
     if failure is not None:
         detail["exit_code"] = exit_code
     try:
-        record_write(paths.audit_log, "failed" if failure else "ok", detail)
+        record_write(paths.audit_log, command, "failed" if failure else "ok", detail)
     except SieveAsCodeError as error:
         return str(error)
     return None

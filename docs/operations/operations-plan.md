@@ -9,6 +9,7 @@
 | Releasing, and handling a bad release | [Releasing](deployment.md) |
 | Audit log (the only log) | [Accounts](../user-guide.md#accounts); format in [architecture](../architecture.md#state-on-disk) |
 | Detecting drift (`plan` exit codes) | [Exit codes](../user-guide.md#exit-codes) |
+| A command refused with a list of file problems | `sieve-as-code check`: [Commands](../user-guide.md#commands), [Declared files](../user-guide.md#declared-files) |
 | Restoring filters | [Backup and restore](../user-guide.md#backup-and-restore) |
 | A retroactive run failed, or several overlap | [Parallel runs](../user-guide.md#parallel-runs), [Checking progress](../user-guide.md#checking-progress) |
 | Switching the Proton account behind a profile | [Accounts](../user-guide.md#accounts) |
@@ -22,9 +23,10 @@
 | Item | State |
 |------|-------|
 | Backup before writes, verified restore | Built; covered by unit tests and the live suite |
-| Local audit log | Built; covered by unit tests |
+| Local audit log | Built; covered by unit tests; lines carry `module` and `action` |
+| Offline `check` before any Proton call | Built; covered by unit tests |
 | User, architecture and developer guides | Written |
-| Live and two-account suites on the release commit | Passed on `38fa1ca`; repeat on the release commit |
+| Live and two-account suites on the release commit | Live suite passed on `a42f785`; two-account suite passed on `38fa1ca`; repeat both on the release commit |
 | TestPyPI trial | To do |
 | Version 0.1.0; changelog date | Version done; add the date when releasing |
 | README ready to be the PyPI page | Done; confirm the rendering in the TestPyPI trial |

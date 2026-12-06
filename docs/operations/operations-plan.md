@@ -26,7 +26,7 @@
 | Local audit log | Built; covered by unit tests; lines carry `module` and `action` |
 | Offline `check` before any Proton call | Built; covered by unit tests |
 | User, architecture and developer guides | Written |
-| Live and two-account suites on the release commit | Live suite passed on `a42f785`; two-account suite passed on `38fa1ca`; repeat both on the release commit |
+| Live and two-account suites on the release commit | Live suite and the two-account isolation tests (read-only; the write round trip skipped) passed on the offline-check code (`a42f785`); the write round trip was not rerun; repeat all on the release commit |
 | TestPyPI trial | To do |
 | Version 0.1.0; changelog date | Version done; add the date when releasing |
 | README ready to be the PyPI page | Done; confirm the rendering in the TestPyPI trial |

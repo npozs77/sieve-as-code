@@ -10,6 +10,7 @@
 | BR-3 | `_declared.py:_collect` (`require_files`) | `test_absent_directory_or_order_file_is_an_issue`, `test_absent_parts_are_skipped_when_files_are_not_required` |
 | FR-CHK.3, BR-5, Unit 9 BR-22 | `__init__.py:_checked_paths`, `_checked_session` | `test_a_failing_check_stops_before_any_proton_call` (five wrappers), `test_plan_audit_logs_invalid_when_the_check_fails`, `test_a_failing_audit_write_does_not_hide_the_check_issues`, `test_a_clean_set_reaches_proton` |
 | FR-CHK.4, BR-4 | `_declared.py:_issue`, `_read_mapping` | `test_issues_never_contain_script_or_yaml_text` (property) |
+| BR-8, BR-9, BR-10 (RVQ-Q47) | `_declared.py:_RepeatLoader`, `_read_mapping`, `_check_order` (`complete`), `_collect`, `_key_text` | `test_a_repeated_yaml_key_is_one_issue_per_repeat_and_the_last_value_wins`, `test_a_file_with_no_usable_name_skips_the_name_based_order_checks`, `test_an_unknown_key_outside_the_plain_alphabet_is_not_echoed`, `test_several_faults_at_once_keep_every_line_well_formed_and_clean`, `test_a_planted_marker_never_reaches_an_issue_line` |
 | BR-6 | `_declared.py:check_declared` | `test_the_check_creates_nothing`, `test_check_declared_is_offline_and_returns_a_frozen_report` |
 | BR-7 | `__init__.py:_paths` | `test_a_bad_account_name_is_not_an_issue_list`, `test_check_with_a_bad_account_exits_two` |
 | Unit 1 BR-16, NFR-SAFE.3 | `_audit.py:_append`, `record_write`; callers in `_apply.py`, `_backup.py`, `_retroactive.py` | `test_write_record_has_module_action_and_outcome`, `test_check_record_has_module_but_no_action`, `test_writes_still_reads_lines_without_module_or_action` |
@@ -17,7 +18,7 @@
 
 ## Tests
 
-775 passing, line coverage 100%; ruff, black, mypy (strict) and vulture clean (`make quality`).
+788 passing, line coverage 100%; ruff, black, mypy (strict) and vulture clean (`make quality`).
 
 ## Implementation notes
 

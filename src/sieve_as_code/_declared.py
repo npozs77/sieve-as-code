@@ -239,6 +239,36 @@ def normalize_whitespace(script: str) -> str:
     )
 
 
+_PLAIN_KEY = re.compile(r"[A-Za-z0-9._-]{1,64}")
+_UNNAMED_NOTE = "not checked against filters — a filter file has no usable name"
+
+
+class _RepeatLoader(yaml.SafeLoader):
+    """Safe YAML loader that records the line of each repeated mapping key. BR-8."""
+
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        self.repeats: list[int] = []
+
+    def construct_mapping(
+        self, node: yaml.MappingNode, deep: bool = False
+    ) -> dict[Any, Any]:
+        seen: set[str] = set()
+        for key_node, _ in node.value:
+            if not isinstance(key_node, yaml.ScalarNode):
+                continue
+            if key_node.value in seen:
+                self.repeats.append(key_node.start_mark.line + 1)
+            seen.add(key_node.value)
+        return super().construct_mapping(node, deep)
+
+
+def _key_text(key: object) -> str:
+    """BR-10: a plain key as written, anything else as `<key>`."""
+    text = str(key)
+    return text if _PLAIN_KEY.fullmatch(text) else "<key>"
+
+
 def _check_filter(label: str, entry: Mapping[str, Any]) -> list[Issue]:
     """BR-4, BR-16, BR-17, Unit 3 BR-22, BR-23 for one filter's fields."""
     issues: list[Issue] = []
@@ -285,18 +315,24 @@ def _check_duplicates(filters: Sequence[Filter], labels: Sequence[str]) -> list[
 
 
 def _check_order(
-    filters: Sequence[Filter], order: FilterOrder, label: str
+    filters: Sequence[Filter], order: FilterOrder, label: str, complete: bool = True
 ) -> list[Issue]:
-    """BR-8: the sequence lists every declared filter exactly once."""
+    """BR-8: the sequence lists every declared filter exactly once.
+
+    `complete` is False when a filter file has no usable name; the checks that name
+    filters are then skipped, with one note (Unit 10 BR-9).
+    """
     declared = {item.name for item in filters}
     listed: set[str] = set()
     issues: list[Issue] = []
     for name in order.sequence:
         if name in listed:
             issues.append(_issue(label, "sequence", f"lists {name!r} twice"))
-        elif name not in declared:
+        elif complete and name not in declared:
             issues.append(_issue(label, "sequence", f"lists unknown filter {name!r}"))
         listed.add(name)
+    if not complete:
+        return issues + [_issue(label, "sequence", _UNNAMED_NOTE)]
     for name in sorted(declared - listed):
         issues.append(_issue(label, "sequence", f"is missing filter {name!r}"))
     return issues
@@ -332,8 +368,10 @@ def validate_declared(filters: Sequence[Filter], order: FilterOrder) -> None:
 
 def _read_mapping(path: Path) -> tuple[dict[str, Any] | None, list[Issue]]:
     """The YAML mapping in `path`, or an issue. BR-4: never the parser's own text."""
+    loader: _RepeatLoader | None = None
     try:
-        parsed = yaml.safe_load(path.read_text(encoding="utf-8"))
+        loader = _RepeatLoader(path.read_text(encoding="utf-8"))
+        parsed = loader.get_single_data()
     except OSError as error:
         return None, [_issue(path.name, "-", f"cannot be read ({error.strerror})")]
     except UnicodeDecodeError:
@@ -342,9 +380,15 @@ def _read_mapping(path: Path) -> tuple[dict[str, Any] | None, list[Issue]]:
         mark = getattr(error, "problem_mark", None)
         where = f" (line {mark.line + 1})" if mark is not None else ""
         return None, [_issue(path.name, "-", f"cannot read as YAML{where}")]
+    finally:
+        if loader is not None:
+            loader.dispose()
     if not isinstance(parsed, dict):
         return None, [_issue(path.name, "-", "must be a YAML mapping")]
-    return parsed, []
+    return parsed, [
+        _issue(path.name, "-", f"duplicate key (line {line})")
+        for line in loader.repeats
+    ]
 
 
 def _read_filter(path: Path) -> tuple[Filter | None, list[Issue]]:
@@ -353,7 +397,7 @@ def _read_filter(path: Path) -> tuple[Filter | None, list[Issue]]:
     if entry is None:
         return None, issues
     issues += [
-        _issue(path.name, str(key), "unknown key")
+        _issue(path.name, _key_text(key), "unknown key")
         for key in entry
         if key not in _FILTER_KEYS
     ]
@@ -366,13 +410,16 @@ def _read_order(path: Path) -> tuple[FilterOrder | None, list[Issue]]:
     if entry is None:
         return None, issues
     if set(entry) != {"sequence"}:
-        return None, [_issue(path.name, "-", "must hold exactly the key 'sequence'")]
+        shape = _issue(path.name, "-", "must hold exactly the key 'sequence'")
+        return None, issues + [shape]
     names = entry["sequence"]
     if not isinstance(names, list) or not all(
         isinstance(name, str) and name.strip() for name in names
     ):
-        return None, [_issue(path.name, "sequence", "must be a list of filter names")]
-    return FilterOrder(sequence=tuple(names)), []
+        return None, issues + [
+            _issue(path.name, "sequence", "must be a list of filter names")
+        ]
+    return FilterOrder(sequence=tuple(names)), issues
 
 
 def _filter_files(paths: AccountPaths) -> list[Path]:
@@ -398,10 +445,13 @@ def _collect(
                 )
     filters: list[Filter] = []
     labels: list[str] = []
+    complete = True
     for path in _filter_files(paths):
         item, found = _read_filter(path)
         issues += found
-        if item is not None:
+        if item is None:
+            complete = False
+        else:
             filters.append(item)
             labels.append(path.name)
     issues += _check_duplicates(filters, labels)
@@ -410,7 +460,7 @@ def _collect(
         order, found = _read_order(paths.order_file)
         issues += found
         if order is not None:
-            issues += _check_order(filters, order, paths.order_file.name)
+            issues += _check_order(filters, order, paths.order_file.name, complete)
     return issues, filters, order
 
 

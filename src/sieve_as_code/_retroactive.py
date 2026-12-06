@@ -436,7 +436,7 @@ def _prune(paths: AccountPaths, newest: Path) -> str | None:
     if removed:
         counts = {"removed": removed, "kept": len(files) - removed}
         try:
-            record_write(paths.audit_log, "prune", counts)
+            record_write(paths.audit_log, "prune", "prune", counts)
         except SieveAsCodeError as exc:
             error = error or str(exc)
     return error
@@ -463,7 +463,7 @@ def _audit_run(
         detail["exit_code"] = error.exit_code
     outcome = "started" if report.started else "failed"
     try:
-        record_write(paths.audit_log, outcome, detail)
+        record_write(paths.audit_log, _COMMAND, outcome, detail)
     except SieveAsCodeError as exc:
         return replace(report, audit_error=str(exc))
     return report

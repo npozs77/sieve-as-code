@@ -12,10 +12,17 @@ from sieve_as_code._model import SieveAsCodeError
 Scalar = str | int | bool | None
 
 
+MODULE = "sieve-as-code"
+
+
 def _append(
-    audit_log: Path, kind: str, outcome: str, detail: Mapping[str, Scalar]
+    audit_log: Path,
+    kind: str,
+    outcome: str,
+    detail: Mapping[str, Scalar],
+    action: str | None = None,
 ) -> None:
-    """BR-9 to BR-12: validate, then append exactly one line."""
+    """BR-9 to BR-12: validate, then append exactly one line. Unit 1 BR-16."""
     if not isinstance(outcome, str) or not outcome.strip():
         raise ValueError("audit outcome must be a non-blank string")
     for key, value in detail.items():
@@ -23,12 +30,14 @@ def _append(
             raise ValueError(f"audit detail {key!r} must be a str, int, bool or None")
     # RVQ-Q42: runs are ordered against snapshot times, which have microseconds.
     timestamp = datetime.now(UTC).isoformat(timespec="microseconds")
-    record = {
+    record: dict[str, Any] = {
         "ts": timestamp.replace("+00:00", "Z"),
         "kind": kind,
-        "outcome": outcome,
-        "detail": dict(detail),
+        "module": MODULE,
     }
+    if action is not None:
+        record["action"] = action
+    record |= {"outcome": outcome, "detail": dict(detail)}
     line = (json.dumps(record) + "\n").encode()
     try:
         audit_log.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -43,9 +52,11 @@ def _append(
         ) from exc
 
 
-def record_write(audit_log: Path, outcome: str, detail: Mapping[str, Scalar]) -> None:
+def record_write(
+    audit_log: Path, action: str, outcome: str, detail: Mapping[str, Scalar]
+) -> None:
     """Append a `write` record (a change made to Proton). FR-APPLY.6."""
-    _append(audit_log, "write", outcome, detail)
+    _append(audit_log, "write", outcome, detail, action)
 
 
 def record_check(audit_log: Path, outcome: str, detail: Mapping[str, Scalar]) -> None:

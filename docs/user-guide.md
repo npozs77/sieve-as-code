@@ -191,7 +191,7 @@ A filter normally acts once, when mail arrives. `apply-retroactive NAME` runs on
 
 ### The preview
 
-Before asking for confirmation, the command lists each message that would change: date, sender, subject, current folder and the actions that would change it. Messages in Spam are listed too, with `Spam` as their folder, unless the filter starts with [Proton's spam guard](#what-can-be-previewed) containing `return;`; then they are left out and counted. If nothing would change, the command stops there. Work that earlier runs still have to do is shown [separately](#parallel-runs).
+Before asking for confirmation, the command lists each message the run would act on: date, sender, subject, current folder and the actions that would change it, with the [counts](#how-messages-are-counted) first. Messages in Spam are listed too, with `Spam` as their folder, unless the filter starts with [Proton's spam guard](#what-can-be-previewed) containing `return;`; then they are left out and counted. If nothing would change, the command stops there. Work that earlier runs still have to do is shown [separately](#parallel-runs).
 
 To run it, type the filter name and a reason. The reason is saved in the audit log, so leave out anything private. A confirmed run saves each previewed message ID with its planned actions, including folder and label names, as a snapshot. It is kept for at least 10 days; older ones are removed at a later run.
 
@@ -200,15 +200,29 @@ To run it, type the filter name and a reason. The reason is saved in the audit l
 | Supported | Details |
 |-----------|---------|
 | Commands | `require`, `if` / `elsif` / `else`, `stop` and `return` (both end this filter's preview), `fileinto "..."` with no options, `expire "day" "N"` |
-| Flags | `addflag`, `setflag`, `removeflag` with `\Seen` or `\Flagged` |
+| Flags | `addflag`, `setflag`, `removeflag` with `\Seen` or `\Flagged`. Any other flag name is evaluated but changes nothing in Proton; the messages it runs on are counted as no-ops, never as changes |
 | Logic | `true`, `false`, `not`, `allof`, `anyof` |
-| Tests | `address` and `header` on `from`, `to` and `subject`, with `:is` (the default), `:contains` or `:matches` |
+| Tests | `address` and `header` on `from`, `to` and `subject`, with `:is` (the default), `:contains` or `:matches`, and `:comparator` |
+| Comparators | `i;ascii-casemap` (the default) and `i;octet` (exact, case-sensitive) are exact. `i;unicode-casemap` is read as a case-insensitive match and marked **approximate**. Any other comparator is not previewable |
+| Contact groups | `header :list "from" ":addrbook:personal?label=NAME"`: the group's members are read with `proton contacts groups get` and compared with the sender address, ignoring case. Exact for the moment of the preview. A group `proton` cannot read, or any other `:list` form, makes the filter not previewable |
 | Address parts | `:all`, `:localpart`, `:domain` (`address` only) |
 | Proton's spam guard | The generated block at the start of a script. With `return;` the preview leaves Spam out; with an empty block, or without the guard, it includes Spam. Tested on mail moved to Spam by hand, with an action that adds a star: without the guard with `proton-cli` 5.6.0 and 5.7.0, with it with 5.6.0 only. Not tested on mail Proton classed as spam, nor with moving or expiry actions |
 
-Limits: `to` tests cannot use `:matches` or an address part, and a filter can use at most 10 different `to` values. They are answered by Proton's own recipient search, so such previews are marked **approximate**. That search can lag behind recent moves: right after mail has moved, such a preview may list too few messages, so wait a few minutes before relying on it. Each `fileinto` target must exist.
+Limits: a `to` test cannot use `:matches` with `*`, `?` or `\` (a `:matches` key without them is read as `:is`), and a filter can use at most 10 different `to` values; `:localpart` and `:domain` work on `to` but give an upper bound, as the search matches the key anywhere in the address. They are answered by Proton's own recipient search, so such previews are marked **approximate**. That search can lag behind recent moves: right after mail has moved, such a preview may list too few messages, so wait a few minutes before relying on it. Each `fileinto` target must exist.
 
 Anything else, including `keep`, makes the filter **not previewable**, with the reason shown. The tool never guesses. You can still run such a filter, but you get no preview and no snapshot. Status lists the run with its progress unknown.
+
+### How messages are counted
+
+The preview, `apply-retroactive` and `retroactive-audit` use one rule. Every message the filter acts on falls into exactly one group:
+
+| Group | Meaning |
+|-------|---------|
+| would change | An action not yet in place: a move, label, read or star |
+| expiry only | Nothing else is left, but the script sets `expire`. The message listing does not show expiry, so the tool cannot tell whether it is already set; a run sets it again. Such messages are listed with only the `expire` action |
+| already there | The filter acts on the message, everything it would do is in place, and it sets no `expire`. Counted, not listed |
+
+Two more counts are shown apart: **drafts** (entries that are drafts, included in the groups above) and **no-op flags** (messages a flag action with a name other than `\Seen` or `\Flagged` ran on). Messages in Spam are evaluated unless the filter's spam guard returns (see above); a tool that always leaves Spam out counts fewer. `retroactive-audit` does not subtract what [earlier runs](#parallel-runs) still have pending; a preview does.
 
 ### Parallel runs
 
@@ -250,7 +264,7 @@ Each run's saved actions are compared with your mailbox as it is now, so editing
 
 Expiry cannot be seen in the message listing, so it is never verified. Snapshots from earlier development versions did not save actions and are listed as not trackable. New matching mail appears in a preview, not in a run's status.
 
-`retroactive-audit` shows, for each enabled filter, how many messages a run would change. It runs nothing.
+`retroactive-audit` shows, for each enabled filter, the [counts](#how-messages-are-counted): would change, expiry only, already there, and drafts and no-op flag messages in brackets. It runs nothing.
 
 ## Accounts
 

@@ -77,3 +77,7 @@ No gaps.
 - Defect (RVQ-Q42, fixed in Unit 1): the run list is oldest first for runs within one millisecond (BR-20). Test: `test_runs_within_one_millisecond_are_listed_oldest_first`.
 
 - Addendum Unit 9 BR-21, BR-22 built in Unit 10: `cli.py:_check`, `__init__.py:check_declared`, `_checked_paths`, `_checked_session`; `__all__` now 15 functions. See `unit-10-offline-check/summary.md`.
+
+## Addendum — Unit 11 (RVQ-Q48)
+
+BR-23: `cli.py:_split_lines`, `_preview_lines`, `_retroactive_audit`; traced in the Unit 11 summary.

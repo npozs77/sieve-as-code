@@ -154,18 +154,28 @@ def test_recipient_tests_use_the_matched_keys() -> None:  # BR-10
         ('fileinto :copy "A";', ":copy", 1),
         ("fileinto;", "syntax", 1),
         ('if header :regex "from" "x" { stop; }', ":regex", 1),
-        ('if header :comparator "i;octet" "from" "x" { stop; }', ":comparator", 1),
+        (
+            'if header :comparator "i;ascii-numeric" "from" "x" { stop; }',
+            ":comparator",
+            1,
+        ),
+        ('if address :list "from" ":addrbook:personal?label=G" { stop; }', ":list", 1),
+        (
+            'if header :list "subject" ":addrbook:personal?label=G" { stop; }',
+            ":list",
+            1,
+        ),
+        ('if header :list "from" "plain" { stop; }', ":list", 1),
         ('if header :all "from" "x" { stop; }', ":all", 1),
         ('if header :contains "cc" "x" { stop; }', "header name", 1),
         ('if exists "x" { stop; }', "exists", 1),
         ("if { stop; }", "syntax", 1),
         ('vacation "away";', "vacation", 1),
-        ('addflag "\\\\Deleted";', "flag", 1),
         ('expire "week" "2";', "expire", 1),
         ('expire "day" "0";', "expire", 1),
         ('expire "day" "x";', "expire", 1),
-        ('if address :matches "to" "a*" { stop; }', "to test", 1),
-        ('if address :domain "to" "a" { stop; }', "to test", 1),
+        ('if address :matches "to" "a*" { stop; }', "to test with wildcard", 1),
+        ('if address :matches "to" ["a", "b?"] { stop; }', "to test with wildcard", 1),
         ('if header :contains "from" "x" { stop;', "syntax", 1),
         ('if header :contains "from" "x" stop;', "syntax", 1),
         ('if header :contains "from" ["x", ] { stop; }', "syntax", 1),
@@ -360,3 +370,140 @@ def test_other_forms_of_the_guard_stay_unsupported(
     with pytest.raises(UnsupportedSieve) as raised:
         compile_script(REQUIRE + script)
     assert raised.value.construct == construct
+
+
+def noop_outcome(script: str) -> Outcome:
+    return outcome(script)
+
+
+# Unit 8 BR-34
+@pytest.mark.parametrize(
+    "test",
+    [
+        'address :domain :is "to" "x.org"',
+        'address :localpart :contains "to" "team"',
+        'address :matches "to" "team@x.org"',
+        'header :contains "to" "x.org"',
+    ],
+)
+def test_recipient_tests_with_a_part_or_a_plain_matches_are_searched(test: str) -> None:
+    compiled = compile_script(f'if {test} {{ fileinto "x"; }}')
+    assert len(compiled.recipient_keys) == 1
+    assert not hit(test)
+    assert hit(test, to_keys=frozenset(compiled.recipient_keys))
+
+
+# Unit 8 BR-35
+@pytest.mark.parametrize(
+    ("comparator", "expected"),
+    [
+        ("i;ascii-casemap", True),
+        ("i;unicode-casemap", True),
+        ("i;octet", False),
+    ],
+)
+def test_comparators_fold_as_named(comparator: str, expected: bool) -> None:
+    test = f'address :comparator "{comparator}" :is "from" "desk@news.example"'
+    assert hit(test) is expected
+
+
+def test_the_octet_comparator_is_exact() -> None:
+    test = 'address :comparator "i;octet" :is "from" "Desk@News.Example"'
+    assert hit(test)
+
+
+def test_unicode_casemap_folds_beyond_ascii_and_marks_the_script_approximate() -> None:
+    test = 'header :comparator "i;unicode-casemap" :contains "subject" "ÉTÉ"'
+    assert hit(test, subject="un été chaud")
+    assert not hit(
+        'header :comparator "i;ascii-casemap" :contains "subject" "ÉTÉ"',
+        subject="un été chaud",
+    )
+    assert compile_script(f"if {test} {{ stop; }}").approximate
+    assert not compile_script(
+        'if header :comparator "i;octet" :is "subject" "x" { stop; }'
+    ).approximate
+
+
+# Unit 8 BR-36
+LIST_TEST = 'header :list "from" ":addrbook:personal?label=Team"'
+
+
+def list_hit(members: set[str], **fields: object) -> bool:
+    compiled = compile_script(f'if {LIST_TEST} {{ fileinto "x"; }}')
+    assert compiled.groups == ("Team",)
+    compiled.members["Team"] = frozenset(members)
+    return bool(evaluate(compiled, message(**fields)).files)
+
+
+def test_a_list_test_matches_a_group_member_ignoring_case() -> None:
+    assert list_hit({"desk@news.example"})
+    assert not list_hit({"other@news.example"})
+    assert not list_hit(set())
+
+
+def test_an_unread_group_matches_nobody() -> None:
+    compiled = compile_script(f'if {LIST_TEST} {{ fileinto "x"; }}')
+    assert not evaluate(compiled, message()).files
+
+
+def test_groups_are_collected_once_across_tests() -> None:
+    key = (
+        '["'
+        + ":addrbook:personal?label=A"
+        + '", "'
+        + ":addrbook:personal?label=B"
+        + '"]'
+    )
+    script = (
+        f'if anyof (header :list "from" {key}, header :list "from" {key}) {{ stop; }}'
+    )
+    assert compile_script(script).groups == ("A", "B")
+
+
+@given(st.sets(st.emails(), max_size=5), st.emails())
+def test_list_membership_is_independent_of_case(members: set[str], sender: str) -> None:
+    lowered = {m.casefold() for m in members}
+    swapped = message(from_address=sender.swapcase())
+    compiled = compile_script(f'if {LIST_TEST} {{ fileinto "x"; }}')
+    compiled.members["Team"] = frozenset(lowered)
+    assert bool(evaluate(compiled, swapped).files) == (sender.casefold() in lowered)
+
+
+@given(st.text(max_size=12), st.text(max_size=12))
+def test_octet_and_ascii_casemap_agree_on_equal_case(left: str, right: str) -> None:
+    test = 'header :comparator "{}" :contains "subject" {}'
+    values = [
+        hit(test.format(name, quoted(left)), subject=right)
+        for name in ("i;octet", "i;ascii-casemap")
+    ]
+    if left == left.lower() and right == right.lower():
+        assert values[0] == values[1]
+    if left in right:
+        assert values[0]
+
+
+# Unit 8 BR-37
+@pytest.mark.parametrize(
+    ("script", "flags", "noop"),
+    [
+        ('addflag "\\\\Order";', set(), True),
+        ('addflag ["\\\\Seen", "parcel"];', {"\\seen"}, True),
+        ('setflag "LEGACY";', set(), True),
+        ('removeflag "LEGACY";', set(), True),
+        ('addflag "\\\\Flagged";', {"\\flagged"}, False),
+        ("stop;", set(), False),
+    ],
+)
+def test_other_flag_names_are_evaluated_as_no_ops(
+    script: str, flags: set[str], noop: bool
+) -> None:
+    found = noop_outcome(script)
+    assert found.flags == flags
+    assert found.noop_flags is noop
+
+
+def test_setflag_with_another_name_replaces_only_the_system_flags() -> None:
+    found = noop_outcome('addflag "\\\\Seen"; setflag "Other";')
+    assert found.flags == frozenset()
+    assert found.noop_flags

@@ -156,6 +156,21 @@ def _covered_lines(preview: RetroPreview) -> list[str]:
     return lines
 
 
+def _split_lines(preview: RetroPreview) -> list[str]:
+    """Unit 9 BR-23: visible, expiry-only and already-there counts, and no-ops."""
+    lines = [
+        f"{preview.visible} would change, {preview.expiry_only} only get an expiry "
+        f"the listing cannot show, {preview.already} already there"
+    ]
+    if preview.drafts:
+        lines.append(f"of the changes, {preview.drafts} are drafts")
+    if preview.noop_flags:
+        lines.append(
+            f"{preview.noop_flags} messages hit a flag action that changes nothing"
+        )
+    return lines
+
+
 def _preview_lines(preview: RetroPreview) -> list[str]:
     """BR-9, BR-11: what the run would change; entries as FR-RETRO.1 requires."""
     if not preview.previewable:
@@ -163,8 +178,11 @@ def _preview_lines(preview: RetroPreview) -> list[str]:
     what = "with new changes" if preview.earlier else "would change"
     lines = [f"{preview.filter}: {len(preview.entries)} messages {what}"]
     lines += _covered_lines(preview)
-    if preview.approximate:
+    lines += _split_lines(preview)
+    if "recipient search" in preview.approximate_by:
         lines.append("note: recipient matches rely on Proton's search (approximate)")
+    if "comparator" in preview.approximate_by:
+        lines.append("note: a unicode comparator is read as a case-insensitive match")
     if preview.declared_differs:
         lines.append("warning: the declared file differs from live; the run uses live")
     if preview.spam_excluded:
@@ -433,8 +451,19 @@ def _retroactive_audit(args: argparse.Namespace) -> int:
     """BR-7: per enabled filter, how many messages a run would change."""
     lines = []
     for row in api.retroactive_audit(account=args.account).rows:
-        count = "not previewable" if row.changes is None else str(row.changes)
-        lines.append(f"{row.name}: {count}" + (f" ({row.note})" if row.note else ""))
+        notes = [row.note] if row.note else []
+        if row.changes is None:
+            count = "not previewable"
+        else:
+            count = (
+                f"{row.visible} would change, {row.expiry_only} expiry only, "
+                f"{row.already} already there"
+            )
+            notes += [f"{row.drafts} drafts"] * bool(row.drafts)
+            notes += [f"{row.noop_flags} no-op flag messages"] * bool(row.noop_flags)
+        lines.append(
+            f"{row.name}: {count}" + (f" ({'; '.join(notes)})" if notes else "")
+        )
     _show(args, lines)
     return 0
 

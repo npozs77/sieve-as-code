@@ -36,6 +36,7 @@ from sieve_as_code._sieve_eval import (
 )
 
 _SPAM = "4"
+_DRAFTS = frozenset({"1", "8"})  # Unit 11 BR-5: All Drafts, Drafts
 _STARRED = "10"
 _SYSTEM_FOLDERS = {
     "4": "Spam",
@@ -74,6 +75,7 @@ class Entry:
     subject: str
     location: str
     actions: tuple[str, ...]
+    draft: bool = False
 
 
 AttemptResult = Literal["accepted", "failed"]
@@ -101,6 +103,24 @@ class RetroPreview:
     declared_differs: bool
     covered: int = 0  # BR-31: messages whose every action an earlier run covers
     earlier: tuple[EarlierRun, ...] = ()
+    already: int = 0  # Unit 8 BR-38: acted on, nothing left to change
+    noop_flags: int = 0  # Unit 8 BR-37: messages a non-system flag action ran on
+    approximate_by: tuple[str, ...] = ()  # why `approximate` is true
+
+    @property
+    def expiry_only(self) -> int:
+        """Unit 8 BR-38: entries whose only action is `expire`."""
+        return sum(all(a.startswith(_EXPIRE) for a in e.actions) for e in self.entries)
+
+    @property
+    def visible(self) -> int:
+        """Unit 8 BR-38: entries with an action the listing shows as pending."""
+        return len(self.entries) - self.expiry_only
+
+    @property
+    def drafts(self) -> int:
+        """Unit 11 BR-5: entries that are drafts."""
+        return sum(e.draft for e in self.entries)
 
 
 @dataclass(frozen=True)
@@ -170,8 +190,13 @@ class AuditRow:
     """One enabled filter in `audit_all`; `changes` is None when not previewable."""
 
     name: str
-    changes: int | None
+    changes: int | None  # every entry, expiry-only ones included (Unit 8 BR-38)
     note: str | None
+    visible: int = 0
+    expiry_only: int = 0
+    already: int = 0
+    drafts: int = 0
+    noop_flags: int = 0
 
 
 @dataclass(frozen=True)
@@ -226,6 +251,19 @@ class _Mail:
     folders: dict[str, MailTarget]
     labels: dict[str, MailTarget]
     searched: dict[str, frozenset[str]] = field(default_factory=dict)
+    groups: dict[str, frozenset[str] | None] = field(default_factory=dict)
+
+    def members(self, name: str) -> frozenset[str] | None:
+        """Unit 11 BR-3, BR-4: case-folded group members; None when `proton` refuses."""
+        if name not in self.groups:
+            try:
+                addresses = self.client.contact_group(name)
+                self.groups[name] = frozenset(a.casefold() for a in addresses)
+            except ClientError as exc:
+                if exc.exit_code is None:
+                    raise
+                self.groups[name] = None
+        return self.groups[name]
 
     def recipients(self, key: str) -> frozenset[str]:
         """BR-10: ids of the messages Proton matches to recipient `key`."""
@@ -281,6 +319,11 @@ def _prepare(
         if target is None:
             return f"target '{name}' does not exist"
         targets[name.casefold()] = target
+    for group in compiled.groups:
+        found = mail.members(group)
+        if found is None:
+            return "contact group not readable"
+        compiled.members[group] = found
     return compiled, targets
 
 
@@ -314,13 +357,12 @@ def _needed(action: str, message: MailMessage, mail: _Mail) -> bool | None:
 def _as_entry(message: MailMessage, mail: _Mail, actions: tuple[str, ...]) -> Entry:
     sender, when = message.from_address, _date(message.time)
     location = _location(message, mail)[1]
-    return Entry(message.id, when, sender, message.subject, location, actions)
+    draft = bool(_DRAFTS & message.labels)
+    return Entry(message.id, when, sender, message.subject, location, actions, draft)
 
 
-def _entry(
-    message: MailMessage, outcome: Outcome, targets: dict[str, _Target], mail: _Mail
-) -> Entry | None:
-    """BR-12 to BR-14: the entry when an action would change the message."""
+def _actions(outcome: Outcome, targets: dict[str, _Target]) -> list[str]:
+    """BR-12 to BR-14: every action the script ends with for one message."""
     actions: list[str] = []
     for name in outcome.files:
         target = targets[name.casefold()]
@@ -332,11 +374,20 @@ def _entry(
         actions.append("star")
     if outcome.expire_days is not None:
         actions.append(f"{_EXPIRE}{outcome.expire_days} day")
+    return actions
+
+
+def _entry(message: MailMessage, actions: list[str], mail: _Mail) -> Entry | None:
+    """Unit 8 BR-14, BR-38: the entry when an action would change the message.
+
+    A message with only `expire` left is an entry of that one action.
+    """
     states = [(action, _needed(action, message, mail)) for action in actions]
-    if not any(state for _, state in states):
-        return None
-    changing = tuple(action for action, state in states if state is not False)
-    return _as_entry(message, mail, changing)
+    if any(state for _, state in states):
+        changing = tuple(action for action, state in states if state is not False)
+    else:
+        changing = tuple(action for action in actions if action.startswith(_EXPIRE))
+    return _as_entry(message, mail, changing) if changing else None
 
 
 def _build(mail: _Mail, live: Filter, differs: bool) -> RetroPreview:
@@ -346,7 +397,7 @@ def _build(mail: _Mail, live: Filter, differs: bool) -> RetroPreview:
         return RetroPreview(live.name, False, prepared, False, (), 0, differs)
     compiled, targets = prepared
     found = {key: mail.recipients(key) for key in compiled.recipient_keys}
-    spam = 0
+    spam = already = noops = 0
     listed: list[tuple[int, str, Entry]] = []
     for message in mail.messages:
         if compiled.excludes_spam and _SPAM in message.labels:
@@ -354,12 +405,31 @@ def _build(mail: _Mail, live: Filter, differs: bool) -> RetroPreview:
             continue
         keys = frozenset(key for key, ids in found.items() if message.id in ids)
         keyed = replace(message, to_keys=keys)
-        entry = _entry(keyed, evaluate(compiled, keyed), targets, mail)
+        outcome = evaluate(compiled, keyed)
+        noops += outcome.noop_flags
+        actions = _actions(outcome, targets)
+        entry = _entry(keyed, actions, mail) if actions else None
         if entry is not None:
             listed.append((message.time, message.id, entry))
+        already += bool(actions) and entry is None
     listed.sort(key=lambda item: (-item[0], item[1]))
     entries = tuple(item[2] for item in listed)
-    return RetroPreview(live.name, True, None, bool(found), entries, spam, differs)
+    by = (
+        *(("recipient search",) if found else ()),
+        *(("comparator",) * compiled.approximate),
+    )
+    return RetroPreview(
+        live.name,
+        True,
+        None,
+        bool(by),
+        entries,
+        spam,
+        differs,
+        already=already,
+        noop_flags=noops,
+        approximate_by=by,
+    )
 
 
 def _live_filter(client: ProtonClient, name: str) -> Filter:
@@ -762,8 +832,11 @@ def status(
 def _row(shown: RetroPreview) -> AuditRow:
     if not shown.previewable:
         return AuditRow(shown.filter, None, f"not previewable: {shown.reason}")
-    note = "approximate: recipient search" if shown.approximate else None
-    return AuditRow(shown.filter, len(shown.entries), note)
+    note = (
+        f"approximate: {', '.join(shown.approximate_by)}" if shown.approximate else None
+    )
+    counts = (shown.visible, shown.expiry_only, shown.already, shown.drafts)
+    return AuditRow(shown.filter, len(shown.entries), note, *counts, shown.noop_flags)
 
 
 def audit_all(paths: AccountPaths, client: ProtonClient) -> RetroAudit:
@@ -775,7 +848,9 @@ def audit_all(paths: AccountPaths, client: ProtonClient) -> RetroAudit:
     detail = {
         "filters": len(rows),
         "not_previewable": sum(row.changes is None for row in rows),
-        "approximate": sum(row.note == "approximate: recipient search" for row in rows),
+        "approximate": sum(
+            row.note is not None and row.note.startswith("approximate") for row in rows
+        ),
     }
     record_check(paths.audit_log, "audited", detail)
     return RetroAudit(rows)

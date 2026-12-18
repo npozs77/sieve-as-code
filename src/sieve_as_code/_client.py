@@ -111,6 +111,11 @@ def _message_rows(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def _member_addresses(payload: Mapping[str, Any]) -> list[str]:
+    """BR-22: the `email` of every member of a contact group."""
+    return [_text(member, "email") for member in _rows(payload, "members")]
+
+
 def _created_id(payload: Mapping[str, Any]) -> str:
     ids = payload.get("ids")
     if (
@@ -351,6 +356,11 @@ class ProtonClient:
             for row in self._read(("mail", "messages", "list"), _message_rows, *args):
                 merged.setdefault(row["id"], row)
         return list(merged.values())
+
+    def contact_group(self, name: str) -> list[str]:
+        """Member addresses of one contact group, read-only. Unit 11 BR-22."""
+        # `--` first: a group name may start with "-".
+        return self._read(("contacts", "groups", "get"), _member_addresses, "--", name)
 
     def apply_retroactively(self, live_id: str) -> None:
         """Start `filters apply` for one filter and return; nothing is polled. BR-21."""

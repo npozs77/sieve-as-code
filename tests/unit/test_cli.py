@@ -16,7 +16,7 @@ from sieve_as_code import __version__, cli
 from sieve_as_code._apply import ApplyReport
 from sieve_as_code._plan import Flag, PlanEntry, PlanResult, Reorder
 from sieve_as_code._restore import RestoreReport
-from sieve_as_code._retroactive import RetroPreview, RetroReport
+from sieve_as_code._retroactive import Entry, RetroPreview, RetroReport
 from sieve_as_code._settings import AccountPaths
 from tests.fake_proton import FakeProton
 
@@ -227,9 +227,32 @@ def test_renderers_show_every_part_of_a_result() -> None:  # BR-7, BR-9, BR-11
     assert "info: old is live-only and disabled" in lines
     audit_failed = ApplyReport(plan, audit_error="disk full")
     assert "error: audit log not written: disk full" in cli._apply_lines(audit_failed)
-    preview = RetroPreview("f", True, None, True, (), 3, True)
+    preview = RetroPreview(
+        "f", True, None, True, (), 3, True, approximate_by=("recipient search",)
+    )
     shown = cli._preview_lines(preview)
     assert any("approximate" in line for line in shown)
+    entry = Entry("m", "2023-11-14", "a@x.org", "s", "Inbox", ("move: X",), draft=True)
+    detailed = RetroPreview(
+        "f",
+        True,
+        None,
+        True,
+        (entry,),
+        0,
+        False,
+        already=4,
+        noop_flags=2,
+        approximate_by=("comparator",),
+    )
+    lines = cli._preview_lines(detailed)  # Unit 9 BR-23
+    assert (
+        "1 would change, 0 only get an expiry the listing cannot show, 4 already there"
+        in lines
+    )
+    assert "of the changes, 1 are drafts" in lines
+    assert "2 messages hit a flag action that changes nothing" in lines
+    assert any("unicode comparator" in line for line in lines)
     assert any("uses live" in line for line in shown)
     assert "spam excluded by the filter's spam guard: 3" in shown
     report = RetroReport(preview, started=True, audit_error="x", prune_error="y")
@@ -465,7 +488,8 @@ def test_retroactive_status_and_audit_print_and_exit_zero(
     snapshot.rename(old)
     assert "1 older runs not shown" in run("retroactive-status", "mine")[1]
     code, out, _ = run("retroactive-audit")
-    assert code == 0 and "mine: 2" in out and "big: not previewable" in out
+    assert code == 0 and "mine: 2 would change, 0 expiry only" in out
+    assert "big: not previewable" in out
 
 
 def test_runs_within_one_millisecond_are_listed_oldest_first(

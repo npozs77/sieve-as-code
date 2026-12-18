@@ -9,12 +9,18 @@ from sieve_as_code._model import Filter, FilterOrder, FilterSet, Rename, Targets
 def _number_duplicates(
     filters: tuple[Filter, ...],
 ) -> tuple[tuple[Filter, ...], tuple[Rename, ...]]:
-    """BR-2: the first of a name keeps it; later ones become `name (1)`, `name (2)`."""
+    """BR-2: by live id, the first of a name keeps it; later ones become `name (1)`.
+
+    Numbering by id, not position, keeps a name bound to one filter when the order
+    changes (issue #11). Filters without an id keep their order.
+    """
     taken = {item.name for item in filters}
     seen: set[str] = set()
-    numbered: list[Filter] = []
+    names: dict[int, str] = {}
     renames: list[Rename] = []
-    for item in filters:
+    by_id = sorted(range(len(filters)), key=lambda i: filters[i].live_id or "")
+    for index in by_id:
+        item = filters[index]
         name, count = item.name, 0
         while name in seen or (name != item.name and name in taken):
             count += 1
@@ -22,8 +28,9 @@ def _number_duplicates(
         seen.add(name)
         if name != item.name:
             renames.append(Rename(item.name, name))
-        numbered.append(replace(item, name=name))
-    return tuple(numbered), tuple(renames)
+        names[index] = name
+    numbered = tuple(replace(item, name=names[i]) for i, item in enumerate(filters))
+    return numbered, tuple(renames)
 
 
 def discover(client: ProtonClient) -> FilterSet:

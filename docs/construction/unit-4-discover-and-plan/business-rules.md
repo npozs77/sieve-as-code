@@ -3,7 +3,7 @@
 | ID | Rule (condition → outcome) | Source |
 |----|----------------------------|--------|
 | BR-1 | `discover` calls `list_filters` and then `get_filter` for each listed filter, and returns the filters in live execution order with `live_id` set, plus the order as their names. It makes no other call and writes nothing. | FR-DISC.1, FR-PLAN.6 |
-| BR-2 | Live filters are numbered in live order: the first of a name keeps it; each later one becomes `name (n)` with the lowest `n ≥ 1` that no live filter and no earlier result uses. `FilterSet.renames` lists each `(original, new name)`. Nothing in Proton is renamed; `live_id` is unchanged. | FR-DISC.1 |
+| BR-2 | Live filters are numbered by live id (ascending, so the numbering does not move when the order does; a filter without an id keeps its place): the lowest id of a name keeps it; each later one becomes `name (n)` with the lowest `n ≥ 1` that no live filter and no earlier result uses. `FilterSet.renames` lists each `(original, new name)`. Nothing in Proton is renamed; `live_id` is unchanged. | FR-DISC.1 |
 | BR-3 | Filters are matched declared↔live by `name`, exact and case-sensitive. | FR-DECL.4 |
 | BR-4 | Script equality is `normalize_whitespace(declared) == normalize_whitespace(live)`; any other difference is a content change. | FR-PLAN.1, NFR-REL.1 |
 | BR-5 | A declared name absent live → `create` entry (carries the declared `enabled`). | FR-PLAN.1 |

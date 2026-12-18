@@ -31,3 +31,11 @@ Unit 11 builds this row; it is not restated there.
 | ID | Rule (condition → outcome) | Source |
 |----|----------------------------|--------|
 | BR-22 | Addendum (RVQ-Q48). `contact_group(name)` is one `contacts groups get -- NAME` call (read-only) returning the member addresses as strings. A missing group → `ClientError` carrying `proton`'s one-line reason; output without a member list of addresses → `ClientError` as for any other unexpected shape (BR-10). Addresses are never logged (NFR-SAFE.2). | FR-RETRO.2, NFR-SAFE.2 |
+
+## Addendum — Unit 12 (change RVQ-Q49)
+
+Unit 12 builds this row; it is not restated there.
+
+| ID | Rule (condition → outcome) | Source |
+|----|----------------------------|--------|
+| BR-23 | Amends BR-8. When `strict_version()` (Unit 1 BR-24) is true, a version below the tested minimum, a failed probe, or output with no `x.y.z` → `ClientError` naming the detected version (or that it cannot be read) and the tested minimum, raised in `connect` before any other call; nothing is printed as a warning. When false, BR-8 holds unchanged. | NFR-REL.3 |

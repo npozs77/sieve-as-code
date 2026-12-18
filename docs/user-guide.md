@@ -206,11 +206,23 @@ To run it, type the filter name and a reason. The reason is saved in the audit l
 | Comparators | `i;ascii-casemap` (the default) and `i;octet` (exact, case-sensitive) are exact. `i;unicode-casemap` is read as a case-insensitive match and marked **approximate**. Any other comparator is not previewable |
 | Contact groups | `header :list "from" ":addrbook:personal?label=NAME"`: the group's members are read with `proton contacts groups get` and compared with the sender address, ignoring case. Exact for the moment of the preview. A group `proton` cannot read, or any other `:list` form, makes the filter not previewable |
 | Address parts | `:all`, `:localpart`, `:domain` (`address` only) |
-| Proton's spam guard | The generated block at the start of a script. With `return;` the preview leaves Spam out; with an empty block, or without the guard, it includes Spam. Tested on mail moved to Spam by hand, with an action that adds a star: without the guard with `proton-cli` 5.6.0 and 5.7.0, with it with 5.6.0 only. Not tested on mail Proton classed as spam, nor with moving or expiry actions |
+| Proton's spam guard | The generated block at the start of a script. With `return;` the preview leaves Spam out; with an empty block, or without the guard, it includes Spam. Verified live on `proton-cli` 5.7.0 for mail moved to Spam with `proton mail messages move`: see [the matrix](#spam-and-the-guard-what-was-verified). Mail Proton itself classed as spam is untested, so a preview where Spam decides the outcome is marked **approximate** |
 
 Limits: a `to` test cannot use `:matches` with `*`, `?` or `\` (a `:matches` key without them is read as `:is`), and a filter can use at most 10 different `to` values; `:localpart` and `:domain` work on `to` but give an upper bound, as the search matches the key anywhere in the address. They are answered by Proton's own recipient search, so such previews are marked **approximate**. That search can lag behind recent moves: right after mail has moved, such a preview may list too few messages, so wait a few minutes before relying on it. Each `fileinto` target must exist.
 
 Anything else, including `keep`, makes the filter **not previewable**, with the reason shown. The tool never guesses. You can still run such a filter, but you get no preview and no snapshot. Status lists the run with its progress unknown.
+
+### Spam and the guard: what was verified
+
+Each cell is a retroactive run of a throwaway filter on a message in Spam, compared with what the preview predicted. Account: a test account; `proton-cli` 5.7.0.
+
+| Spam guard | Star | Move (`fileinto`) | Expire |
+|------------|------|-------------------|--------|
+| with `return;` | left alone | left alone | left alone |
+| empty block | changed | changed | changed |
+| none | changed | changed | changed |
+
+All nine agree with the preview. Not tested: mail Proton itself classed as spam (it cannot be arranged without receiving spam, and the listing does not tell it from mail moved by hand), and any other `proton-cli` version. The suite is `tests/live/test_spam_matrix.py`; the [release checklist](operations/deployment.md) repeats it when the tested version moves.
 
 ### How messages are counted
 

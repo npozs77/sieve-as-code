@@ -7,12 +7,13 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from sieve_as_code import cli
 from sieve_as_code._client import ProtonClient, connect
 from sieve_as_code._model import ClientError
 from sieve_as_code._retroactive import audit_all, preview
 from sieve_as_code._settings import AccountPaths
 from tests.fake_proton import FakeProton
-from tests.unit.test_retroactive import NEWS, mail
+from tests.unit.test_retroactive import NEWS, NEWS_RULE, RETURNING_GUARD, mail
 
 FRESH = settings(
     suppress_health_check=[HealthCheck.function_scoped_fixture], max_examples=25
@@ -225,3 +226,42 @@ def test_the_preview_and_the_audit_count_alike_and_partition(
     )
     assert shown.visible + shown.expiry_only + shown.already == matched
     assert row.drafts == shown.drafts
+
+
+# Unit 8 BR-39
+@pytest.mark.parametrize(
+    ("script", "spam_label", "approximate"),
+    [
+        (NEWS, True, True),  # unguarded: a Spam entry is listed
+        (RETURNING_GUARD + NEWS_RULE, True, True),  # guarded: Spam is excluded
+        (NEWS, False, False),  # no Spam message at all
+        (RETURNING_GUARD + NEWS_RULE, False, False),
+    ],
+)
+def test_a_preview_where_spam_decides_the_outcome_is_approximate(
+    fake_proton: FakeProton,
+    client: ProtonClient,
+    work_account: AccountPaths,
+    script: str,
+    spam_label: bool,
+    approximate: bool,
+) -> None:
+    fake_proton.add_filter("S", script)
+    mail(fake_proton, "m1", labels=["5", "4" if spam_label else "0"])
+    shown = preview(work_account, client, "S")
+    assert shown.approximate is approximate
+    assert ("spam handling" in shown.approximate_by) is approximate
+    note = audit_all(work_account, client).rows[0].note
+    assert (note == "approximate: spam handling") is approximate
+    assert (
+        any("classed as spam" in line for line in cli._preview_lines(shown))
+        is approximate
+    )
+
+
+def test_an_unmatched_spam_message_does_not_make_a_preview_approximate(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:
+    fake_proton.add_filter("S", NEWS)
+    mail(fake_proton, "other", labels=["5", "4"], from_address="a@else.example")
+    assert not preview(work_account, client, "S").approximate

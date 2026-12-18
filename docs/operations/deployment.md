@@ -27,7 +27,7 @@ Never put a token in a file, a command argument or the shell history. The releas
 On the commit to be released:
 
 - [ ] `make quality`
-- [ ] `make live` and `make integration`, with their variables; confirm nothing important was skipped
+- [ ] `make live` and `make integration`, with their variables; confirm nothing important was skipped. When the tested `proton-cli` version moved, `tests/live/test_spam_matrix.py` is the Spam check; record the version in the user guide table
 - [ ] CI is green
 - [ ] Build into an empty directory and list the sdist:
 

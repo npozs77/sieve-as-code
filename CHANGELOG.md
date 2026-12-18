@@ -70,6 +70,6 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - No automatic rollback; `restore` is the way back.
 - The preview models one filter in isolation (as `filters apply NAME` runs it) and not the combined effect of all filters on a new message; other header names, `exists`, wildcard `:matches` on `to`, a comparator other than the three above, and an unreadable contact group make a filter not previewable.
 - Retroactive runs cannot be cancelled once started.
-- How a run treats Spam was observed on mail moved to Spam by hand and an action that adds a star: without the spam guard it changed the message (`proton-cli` 5.6.0 and 5.7.0), with the guard it did not (5.6.0 only). Mail Proton classed as spam, and moving or expiry actions on Spam, are untested.
+- How a run treats Spam was verified live on `proton-cli` 5.7.0 for mail moved to Spam by hand, for each guard (`return;`, empty block, none) and each action (star, move, expire): a returning guard leaves Spam alone, anything else changes it, as the preview says. Mail Proton itself classed as spam is untested, so a preview where Spam decides the outcome is marked approximate (`spam handling`).
 - At a plan's active-filter limit `proton` reports a create as failed although the filter can exist, turned off (seen on a free plan with `proton-cli` 5.6.0).
 - A preview of a filter with a `to` test relies on Proton's recipient search, which can lag behind recent moves and then list too few messages.

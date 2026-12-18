@@ -414,9 +414,11 @@ def _build(mail: _Mail, live: Filter, differs: bool) -> RetroPreview:
         already += bool(actions) and entry is None
     listed.sort(key=lambda item: (-item[0], item[1]))
     entries = tuple(item[2] for item in listed)
+    spam_in_play = spam > 0 or any(e.location == "Spam" for e in entries)  # BR-39
     by = (
         *(("recipient search",) if found else ()),
         *(("comparator",) * compiled.approximate),
+        *(("spam handling",) * spam_in_play),
     )
     return RetroPreview(
         live.name,

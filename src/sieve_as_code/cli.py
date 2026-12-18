@@ -181,6 +181,11 @@ def _preview_lines(preview: RetroPreview) -> list[str]:
     lines += _split_lines(preview)
     if "recipient search" in preview.approximate_by:
         lines.append("note: recipient matches rely on Proton's search (approximate)")
+    if "spam handling" in preview.approximate_by:
+        lines.append(
+            "note: Proton's handling of mail it classed as spam is untested; "
+            "Spam messages may be counted wrongly (approximate)"
+        )
     if "comparator" in preview.approximate_by:
         lines.append("note: a unicode comparator is read as a case-insensitive match")
     if preview.declared_differs:

@@ -86,3 +86,10 @@ No gaps.
 ## Addendum — Unit 11 (RVQ-Q48)
 
 BR-34 to BR-38 amend BR-10, BR-12, BR-13, BR-14 and BR-28; code and tests are traced in the Unit 11 summary (`_sieve_eval.py`, `_retroactive.py`).
+
+## Change — spam-guard verification (issue #16, Gate 3 approved)
+
+| Rule | File → function | Test |
+|---|---|---|
+| BR-39 | `_retroactive.py:_build` (`spam handling` in `approximate_by`); `cli.py:_preview_lines` | `test_a_preview_where_spam_decides_the_outcome_is_approximate`, `test_an_unmatched_spam_message_does_not_make_a_preview_approximate` |
+| BR-4, BR-30 (verified, unchanged) | — | `tests/live/test_spam_matrix.py` (9 cells, `proton-cli` 5.7.0, opt-in) |

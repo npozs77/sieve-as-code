@@ -23,6 +23,10 @@ Proton Mail Sieve filters as code on top of `proton-cli`: declare, plan, apply, 
 - `retroactive-audit`: per enabled filter, how many existing messages a run would change, with notes for approximate and not-previewable filters. It counts as `apply-retroactive` does: would change, expiry only (the listing cannot show expiry, so a message with only `expire` left is counted apart, not dropped), already there, and drafts and flag no-ops. Python API: `AuditRow` gains `visible`, `expiry_only`, `already`, `drafts`, `noop_flags`; `changes` is now every entry, expiry-only ones included; `RetroPreview` gains `already`, `noop_flags`, `approximate_by` and the derived `visible`, `expiry_only`, `drafts`; `Entry` gains `draft`. The audit-log line is unchanged.
 - Every command takes `--account NAME` and prints the account and its fingerprint first. Exit codes: 0 success, 1 refused, failed or a diff remains, 2 usage or validation error, 130 interrupted.
 
+### Host integration
+
+- Two optional environment variables, both off by default: `SIEVE_AS_CODE_STRICT_VERSION=1` turns the warning for a `proton-cli` below 5.7.0, or with an unreadable version, into an error (exit 1) before any command; `SIEVE_AS_CODE_AUDIT_LOG=/abs/file` replaces `<STATE_DIR>/<account>/audit.log` for every account (absolute file path required, else exit 2). Nothing else changes: audit lines keep their fields.
+
 ### Safety
 
 - No write to Proton without a plan and `--yes` (or the typed confirmation).

@@ -7,9 +7,9 @@ Public functions only. Signatures are design intent; Functional Design fixes the
 | model | `Filter(name, raw_sieve, enabled, live_id)` | Frozen dataclass |
 | model | `FilterOrder(sequence)` | Frozen dataclass of names |
 | model | `FilterSet(filters, order)` | Frozen dataclass; declared, live or snapshot state (Unit 4 design) |
-| settings | `resolve_account(name)`, `account_paths(account)`, `proton_cli()`, `retention()` | Read env vars; validate account name; build per-account paths; retention limits (Unit 1 design) |
+| settings | `resolve_account(name)`, `account_paths(account)`, `proton_cli()`, `retention()`, `strict_version()` | Read env vars; validate account name; build per-account paths (the audit log from `SIEVE_AS_CODE_AUDIT_LOG` when set); retention limits; strict version flag (Unit 1 design, Unit 12 addendum, RVQ-Q49) |
 | audit | `record_write(audit_log, action, outcome, detail)`, `record_check(audit_log, outcome, detail)` | Append one line; adds `module` (all) and `action` (`write`) (Unit 1 design, RVQ-Q46) |
-| client | `connect(paths)` | Version, session and account-fingerprint checks (NFR-REL.2/3, FR-ACCT.4); returns `ProtonClient` (Unit 2 design) |
+| client | `connect(paths)` | Version, session and account-fingerprint checks (NFR-REL.2/3, FR-ACCT.4); in strict mode an old or unreadable version is a `ClientError` (Unit 12 addendum); returns `ProtonClient` (Unit 2 design) |
 | client | `ProtonClient.list_filters()`, `get_filter(...)`, `create_filter(...)`, `update_filter(...)`, `delete_filter(...)`, `enable_filter(...)`, `disable_filter(...)`, `reorder_filters(...)` | Filter operations; scripts via stdin |
 | client | `ProtonClient.list_labels()`, `list_folders()`, `create_label(...)`, `create_folder(...)` | Targets |
 | client | `ProtonClient.list_messages()`, `apply_retroactively(live_id)`, `contact_group(name)` | Retroactive support; `contact_group` returns the member addresses of one group (`proton contacts groups get`, read-only; Unit 11, FR-RETRO.2) |

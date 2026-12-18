@@ -452,3 +452,13 @@ A host project replacing its own previewer found five filters this library canno
 [Suggested]: 1 A, 2 A, 3 A, 4 A
 [Justification]: 1 A: a run sets expiry on messages that look "done", so reading 0 or 136 where 40 or 630 messages are acted on understates the run behind a typed confirmation; C would call unchanged messages "changes" with no way to know. 2 A is exact where the data allow it; B calls a case-sensitive test case-insensitive. 3 A matches the host and the existing approximate `to` search; B keeps one more filter unpreviewable. 4 A shows the number the host shows without a claim about what Proton does to drafts.
 [Answer]: 1 A, 2 A, 3 A, 4 A — approved (Gate 1).
+
+### Q49. Change: host-integration settings (issue #12)
+A program that wraps the CLI repeats two things in its own adapter: a version check that refuses an older `proton-cli`, and a choice of where the audit log goes. Both would be opt-in, default unchanged. Settings are environment variables (FR-CLI.3).
+1. Strict version mode. A) `SIEVE_AS_CODE_STRICT_VERSION=1`: a version below the tested one, or one that cannot be read, is a `ClientError` (exit 1) before any command; unset, empty or anything else keeps warn-and-continue; B) the same, but an unreadable version still only warns; C) not built.
+2. Audit-log location. A) `SIEVE_AS_CODE_AUDIT_LOG=FILE`: one file used by every account run with it, parent directory created as today; unset keeps `<state root>/<account>/audit.log`; B) per-year rotation `audit-YYYY.log` in the state directory; C) not built.
+3. Validation of the path. A) a relative path, or one that is a directory, is a `ValidationError` (exit 2) naming the variable; B) any non-empty value is used as given.
+
+[Suggested]: 1 A, 2 A, 3 A
+[Justification]: 1 A: a host that must not run against an older version also must not run against an unknown one, and a refusal that cannot be read is the same risk. 2 A is the smaller surface: a host that wants yearly files sets the variable per run, whereas B fixes one rotation rule for everyone. Lines carry no account name, so one file for several accounts cannot be told apart; the host sets one file per account if it needs that. 3 A: a relative path would depend on the working directory, which differs between a scheduler and a shell.
+[Answer]: 1 A, 2 A, 3 A — approved (Gate 1).

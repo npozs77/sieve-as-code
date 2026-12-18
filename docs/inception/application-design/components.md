@@ -5,7 +5,7 @@ Flat package `src/sieve_as_code/`. One module per component; functions, not clas
 | Component | Module | Responsibility | Requirements |
 |---|---|---|---|
 | Model | `model.py` | `Filter`, `FilterOrder` dataclasses; shared error types; `ValidationError.issues` | FR-DECL.1, FR-DECL.4, FR-CHK.2 |
-| Settings | `settings.py` | Resolve env vars and the account name to per-account paths and the `proton-cli` binary | FR-CLI.3, FR-ACCT.1, FR-ACCT.2, FR-ACCT.5 |
+| Settings | `settings.py` | Resolve env vars and the account name to per-account paths (audit-log override) and the `proton-cli` binary; strict version flag | FR-CLI.3, FR-ACCT.1, FR-ACCT.2, FR-ACCT.5, NFR-SAFE.3, NFR-REL.3 |
 | Audit | `audit.py` | Append-only JSONL, names and counts only; `module` on every line, `action` on `write` lines (RVQ-Q46) | FR-APPLY.6, FR-PLAN.4, NFR-SAFE.2, NFR-SAFE.3 |
 | Proton client | `client.py` | Only module that runs `proton-cli`; session and version checks; passes `--profile`; filter, label, folder and message operations | FR-APPLY.3, FR-PLAN.6, NFR-REL.2, NFR-REL.3 |
 | Declared | `declared.py` | Load, render and validate filter files and the order file; collect every issue (`check_declared`) | FR-DECL.1–3, FR-DECL.5–8, FR-CHK.1, FR-CHK.2, FR-CHK.4 |

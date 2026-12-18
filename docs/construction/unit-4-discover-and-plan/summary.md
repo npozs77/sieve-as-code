@@ -57,3 +57,4 @@ No gaps.
 - Built-in mailbox table (BR-10) is a superset (`inbox, archive, spam, trash, drafts, draft, sent, starred, all mail`): Proton's docs give no list and it accepts any target at filter creation (live probe, 2026-10-31), so a built-in is never reported missing. `inbox` and `spam` are seen in real filters; the rest stay unverified.
 - BR-9's "new filters land last" was confirmed live on 4.3.0 (two creates landed at the end); the live smoke suite keeps it as a regression check.
 - Change (Gate 3 approved, RVQ-Q32): `PlanEntry` gains `before` and `after` (BR-20) so the CLI can show script changes; plan parity with the earlier output.
+- Change (Gate 3 approved, issue #11): BR-2 numbers duplicates by live id; `tests/unit/test_duplicate_names.py` covers import, plan, apply and restore with two same-named filters.

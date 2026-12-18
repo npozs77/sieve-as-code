@@ -155,7 +155,7 @@ Filters that exist only in your files are never deleted. Importing a `.sieve` fi
 | `reorder:` | The order changes, shown as differences between the two lists of names; always a single entry. A moved filter appears as a removed and an added line |
 | `warning:` | The filter uses `vnd.proton.expire`, which makes mail expire |
 | `info:` | A filter only in Proton that is already disabled; left alone |
-| `renamed:` | Several live filters share a name and are shown numbered; Proton is not renamed |
+| `renamed:` | Several live filters share a name and are shown numbered (`name`, `name (1)`), the lowest Proton id keeping the plain name, whatever their order; Proton is not renamed |
 
 Without `--yes`, `apply` prints the plan and writes nothing. With it:
 

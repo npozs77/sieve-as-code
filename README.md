@@ -31,7 +31,7 @@ Proton Mail Sieve filters as code: plan before apply, backup before every write,
 Install ([details](https://github.com/npozs77/sieve-as-code/blob/main/docs/user-guide.md#install)), sign in and import:
 
 ```sh
-uv tool install sieve-as-code        # or: pip install sieve-as-code
+uv tool install git+https://github.com/npozs77/sieve-as-code@v0.1.0   # not on PyPI yet
 proton --profile personal account login
 export SIEVE_AS_CODE_ACCOUNT=personal
 sieve-as-code backup                 # keep a copy of what you have now

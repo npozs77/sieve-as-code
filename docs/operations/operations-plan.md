@@ -26,10 +26,10 @@
 | Local audit log | Built; covered by unit tests; lines carry `module` and `action` |
 | Offline `check` before any Proton call | Built; covered by unit tests |
 | User, architecture and developer guides | Written |
-| Live and two-account suites on the release commit | Live suite and the two-account isolation tests (read-only; the write round trip skipped) passed on the offline-check code (`a42f785`); the write round trip was not rerun; repeat all on the release commit |
-| TestPyPI trial | To do |
-| Version 0.1.0; changelog date | Version done; add the date when releasing |
+| Live and two-account suites on the release commit | Passed on 2026-12-18: live suite 18 passed (smoke and Spam matrix, `testaccount`); two-account suite 4 passed, write round trip included |
+| TestPyPI trial | Not done; 0.1.0 is a git tag only |
+| Version 0.1.0; changelog date | Done: 0.1.0, 2026-12-18 |
 | README ready to be the PyPI page | Done; confirm the rendering in the TestPyPI trial |
 | sdist contents decided | Done |
 | How Proton treats overlapping runs | Observed: runs accepted while earlier ones were pending. One "another action is in progress" refusal seen, trigger unknown; handle errors when seen again |
-| Release published and verified | To do |
+| Release published and verified | Tag `v0.1.0` pending approval; PyPI not done |

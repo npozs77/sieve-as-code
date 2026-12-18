@@ -2,7 +2,7 @@
 
 The maintainer's checklist for publishing `sieve-as-code` to PyPI. There is no server to deploy: users install the package on their own machine.
 
-> The upload and index-install steps (sections 3 and 5) have not been run yet. Remove this note after a TestPyPI trial passes.
+> 0.1.0 is released as a git tag only (`v0.1.0`); sections 3 to 5 (TestPyPI, PyPI, index verification) have not been run. Remove this note after a TestPyPI trial passes.
 
 ## Prerequisites
 

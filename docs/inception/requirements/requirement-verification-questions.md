@@ -441,3 +441,14 @@ A review of the check against a stricter reader found four gaps in it: a repeate
 [Suggested]: A
 [Justification]: A fixes real mistakes (a copy-pasted `name:` line, a cascading false issue) and closes the one path where arbitrary file text could reach the output. B's positions are harder to act on than the names FR-CHK.4 already allows, and no declared file has nested keys. C leaves them.
 [Answer]: A — approved (Gate 3).
+
+### Q48. Change: preview parity and one way of counting
+A host project replacing its own previewer found five filters this library cannot preview, and counts that differ on filters with `expire` or `to` tests. Read-only on one real account (17 enabled filters): the host previewed 13, this library 8. Every count difference (four filters, 2 to 494 messages) is exactly the messages whose only remaining action is `expire`: BR-13 never counts them, the host always does; with expiry counted as a change this library gives the host's numbers. The listing does not show expiry, so neither can know whether a message already expires. The constructs: `header :list` on from (contact group), a `:comparator` argument (`i;unicode-casemap` in the wild), a flag action on a non-system name (a no-op in Proton), and a `to` test with `:domain` (the host reads it through the recipient search; this library refused every part but `:all`). The ROADMAP's claim that `:list` is impossible is wrong: group members come from a separate call.
+1. Expire-only messages. A) list them in the preview and count them apart from visible changes; the audit shows both counts; B) keep BR-13 (never counted); C) count them as changes, as the host does.
+2. Comparator. A) `i;ascii-casemap` and `i;octet` exact, `i;unicode-casemap` as case-insensitive and approximate, others not previewable; B) every comparator as case-insensitive, approximate (the host's way); C) not previewable.
+3. `to` with `:localpart`/`:domain`. A) evaluate by recipient search, approximate (an upper bound: a search hit need not match the part); B) keep not previewable.
+4. Drafts. A) leave drafts in the entries and report their number as its own count in the audit; B) leave them out of the entries.
+
+[Suggested]: 1 A, 2 A, 3 A, 4 A
+[Justification]: 1 A: a run sets expiry on messages that look "done", so reading 0 or 136 where 40 or 630 messages are acted on understates the run behind a typed confirmation; C would call unchanged messages "changes" with no way to know. 2 A is exact where the data allow it; B calls a case-sensitive test case-insensitive. 3 A matches the host and the existing approximate `to` search; B keeps one more filter unpreviewable. 4 A shows the number the host shows without a claim about what Proton does to drafts.
+[Answer]: 1 A, 2 A, 3 A, 4 A — approved (Gate 1).

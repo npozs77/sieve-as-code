@@ -1,6 +1,6 @@
 # Units of Work — sieve-as-code
 
-10 units, ordered by dependency (Unit 10 is change RVQ-Q46). Each is independently designable, buildable and testable. Paths are under `src/sieve_as_code/`; tests under `tests/unit/`.
+11 units, ordered by dependency (Unit 10 is change RVQ-Q46, Unit 11 change RVQ-Q48). Each is independently designable, buildable and testable. Paths are under `src/sieve_as_code/`; tests under `tests/unit/`.
 
 ---
 
@@ -136,6 +136,22 @@
 
 ---
 
+## Unit 11 — Preview parity (change RVQ-Q48)
+
+**Capability**: FR-RETRO.1, FR-RETRO.2, FR-RETRO.5, FR-CLI.1, FR-CLI.2
+**Components**: Proton client (`contact_group`), Sieve evaluator, Retroactive, CLI, Public API
+**Delivers**:
+- `_client.py` `contact_group(name)`; `_sieve_eval.py` `header :list` on from, `:comparator`, no-op flags, `to` with `:localpart`/`:domain`/plain `:matches`
+- `_retroactive.py` expire-only messages listed and marked; `AuditRow` counts by kind (visible, expiry-only, already matching, drafts, no-ops); `audit_all` and the preview share one entry rule
+- `cli.py` and `__init__.py`: render and export the new counts; audit-line counts unchanged in shape
+- Tests: one per construct at the `proton-cli` fake (`tests/fake_proton.py` gains the contact-group verb); property tests for comparator and `:list` invariants; audit and preview agree on the same mailbox; no member address or group name in the audit log
+- README, ROADMAP (`:list` claim corrected), user guide (counting, limits), CHANGELOG (0.1.0)
+
+**Input**: live filters, mailbox listing, contact groups · **Output**: preview entries, audit rows
+**Addenda**: Units 2 (client), 8 (evaluator, preview, audit; BR-10, BR-12, BR-13, BR-14, BR-28) and 9 (rendering) get design-addendum rows only, approved at Gate 3; this unit builds them and updates their code summaries.
+
+---
+
 ## Build Order Summary
 
 ```
@@ -145,6 +161,7 @@ Phase 2: Core            Unit 4 → Unit 5
 Phase 3: Writes          Unit 6 + Unit 7 + Unit 8 (parallel after Units 4–5)
 Phase 4: Delivery        Unit 9
 Phase 5: Offline check   Unit 10 (depends on Units 1, 3, 7, 9)
+Phase 6: Preview parity  Unit 11 (depends on Units 2, 8, 9)
 ```
 
 ---

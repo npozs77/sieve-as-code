@@ -15,7 +15,7 @@ Flat package `src/sieve_as_code/`. One module per component; functions, not clas
 | Backup | `backup.py` | Write, read and diff versioned checksummed snapshots | FR-BAK.1–3, FR-BAK.5 |
 | Apply | `apply.py` | Execute a plan in order with failure accounting | FR-APPLY.1–6 |
 | Restore | `restore.py` | Plan and apply a snapshot, verify by re-plan | FR-BAK.4 |
-| Sieve evaluator | `sieve_eval.py` | Evaluate the supported Sieve subset against a message | FR-RETRO.2 |
-| Retroactive | `retroactive.py` | Preview, gated run, snapshots, status, audit report | FR-RETRO.1–5 |
+| Sieve evaluator | `sieve_eval.py` | Evaluate the supported Sieve subset against a message, incl. `:list`, comparators, no-op flags | FR-RETRO.2 |
+| Retroactive | `retroactive.py` | Preview, gated run, snapshots, status, audit report; one counting rule for both (RVQ-Q48) | FR-RETRO.1–5 |
 | CLI | `cli.py` | argparse dispatch, confirmations, exit codes; `check` | FR-CLI.1, FR-CHK.1 |
 | Public API | `__init__.py` | Keyword-only wrappers that resolve the account and connect, after the offline check where FR-CHK.3 requires it; `__all__` is the public surface | FR-CLI.2, FR-CHK.3 |

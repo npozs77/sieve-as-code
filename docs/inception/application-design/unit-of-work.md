@@ -1,6 +1,6 @@
 # Units of Work — sieve-as-code
 
-11 units, ordered by dependency (Unit 10 is change RVQ-Q46, Unit 11 change RVQ-Q48). Each is independently designable, buildable and testable. Paths are under `src/sieve_as_code/`; tests under `tests/unit/`.
+12 units, ordered by dependency (Unit 10 is change RVQ-Q46, Unit 11 RVQ-Q48, Unit 12 RVQ-Q49). Each is independently designable, buildable and testable. Paths are under `src/sieve_as_code/`; tests under `tests/unit/`.
 
 ---
 
@@ -152,6 +152,21 @@
 
 ---
 
+## Unit 12 — Host-integration settings (change RVQ-Q49)
+
+**Capability**: FR-CLI.3, NFR-REL.3, NFR-SAFE.3
+**Components**: Settings, Proton client
+**Delivers**:
+- `_settings.py` `strict_version()` and the `SIEVE_AS_CODE_AUDIT_LOG` override in `account_paths` (absolute file path; a relative path or a directory is a `ValidationError`)
+- `_client.py` strict check in `connect`: a version below the tested one, or unreadable, is a `ClientError`
+- Tests: each variable set, unset, empty and invalid; strict with an old, an unreadable and a current version; default behaviour unchanged; one log file shared by two accounts
+- `.env.example`, user guide, README, CHANGELOG (0.1.0)
+
+**Input**: environment · **Output**: paths, a version check result
+**Addenda**: Units 1 (settings) and 2 (version check, BR-8) get design-addendum rows only, approved at Gate 3; this unit builds them and updates their code summaries.
+
+---
+
 ## Build Order Summary
 
 ```
@@ -162,6 +177,7 @@ Phase 3: Writes          Unit 6 + Unit 7 + Unit 8 (parallel after Units 4–5)
 Phase 4: Delivery        Unit 9
 Phase 5: Offline check   Unit 10 (depends on Units 1, 3, 7, 9)
 Phase 6: Preview parity  Unit 11 (depends on Units 2, 8, 9)
+Phase 7: Host settings   Unit 12 (depends on Units 1, 2)
 ```
 
 ---

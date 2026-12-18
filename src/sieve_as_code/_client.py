@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from sieve_as_code._model import ClientError, Filter
-from sieve_as_code._settings import AccountPaths, proton_cli
+from sieve_as_code._settings import AccountPaths, proton_cli, strict_version
 
 TESTED_MINIMUM = (5, 7, 0)  # NFR-REL.3
 _TIMEOUT_SECONDS = 30
@@ -159,24 +159,24 @@ def _spawn(
         raise ClientError(f"cannot run `{argv[0]}`: {exc.strerror or exc}") from None
 
 
-def _check_version(binary: str) -> None:
-    """BR-8: warn, never fail, on an old or unreadable version."""
+def _check_version(binary: str, strict: bool = False) -> None:
+    """BR-8: warn on an old or unreadable version; with `strict`, fail (BR-23)."""
     result = _spawn([binary, "--version"], None, _TIMEOUT_SECONDS)
     found = re.search(r"(\d+)\.(\d+)\.(\d+)", result.stdout)
     tested = ".".join(map(str, TESTED_MINIMUM))
     if result.returncode != 0 or found is None:
-        print(
-            f"warning: cannot read the proton version; tested with {tested}+",
-            file=sys.stderr,
+        problem, tail = f"cannot read the proton version; tested with {tested}+", ""
+    elif tuple(int(part) for part in found.groups()) < TESTED_MINIMUM:
+        detected = ".".join(found.groups())
+        problem, tail = (
+            f"proton {detected} is older than the tested {tested}",
+            "; continuing",
         )
+    else:
         return
-    detected = tuple(int(part) for part in found.groups())
-    if detected < TESTED_MINIMUM:
-        print(
-            f"warning: proton {'.'.join(found.groups())} is older than the tested "
-            f"{tested}; continuing",
-            file=sys.stderr,
-        )
+    if strict:
+        raise ClientError(f"{problem} (SIEVE_AS_CODE_STRICT_VERSION is set)")
+    print(f"warning: {problem}{tail}", file=sys.stderr)
 
 
 def fingerprint_of(account_id: str) -> str:
@@ -370,7 +370,7 @@ class ProtonClient:
 def connect(paths: AccountPaths) -> ProtonClient:
     """Check version, session and account, then return the client. BR-6 to BR-9."""
     binary = proton_cli()
-    _check_version(binary)
+    _check_version(binary, strict_version())
     client = ProtonClient(binary, paths.account)
     account_id = client._read(("account", "get"), lambda p: _text(p, "id"))
     fingerprint = fingerprint_of(account_id)

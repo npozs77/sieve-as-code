@@ -13,7 +13,7 @@ Manage Proton Mail Sieve filters as files: see what will change, apply it, and g
 You need:
 
 - Linux or macOS, and Python 3.12 or newer.
-- [`proton-cli`](https://github.com/roman-16/proton-cli) 5.7.0 or newer (the `proton` command). 5.7.0 is the tested version. An older one is unsupported: it prints a warning and continues.
+- [`proton-cli`](https://github.com/roman-16/proton-cli) 5.7.0 or newer (the `proton` command). 5.7.0 is the tested version. An older one is unsupported: it prints a warning and continues, unless `SIEVE_AS_CODE_STRICT_VERSION=1` makes that an error.
 
 Install the command from PyPI with [`uv`](https://docs.astral.sh/uv/):
 
@@ -272,7 +272,7 @@ Each command works on exactly one account, chosen by `--account`, then `SIEVE_AS
 
 On first use, the account's fingerprint is saved in `account.id`. If the profile is later signed in to a different Proton account, commands that connect to Proton stop. Delete `account.id` only if you mean to switch that name to the new account.
 
-The audit log, `~/.local/state/sieve-as-code/<account>/audit.log`, records writes, checks and refusals. It does not record scripts, senders or subjects. It holds filter names and the reasons you type. Plans and previews printed on screen **do** show scripts, senders and subjects, so take care when sharing output.
+The audit log, `~/.local/state/sieve-as-code/<account>/audit.log` (or the file in `SIEVE_AS_CODE_AUDIT_LOG`), records writes, checks and refusals. It does not record scripts, senders or subjects. It holds filter names and the reasons you type. Plans and previews printed on screen **do** show scripts, senders and subjects, so take care when sharing output.
 
 ## Configuration
 
@@ -286,6 +286,8 @@ Set these as environment variables. The tool does not read a `.env` file by itse
 | `SIEVE_AS_CODE_PROTON_CLI` | `proton` | Name or path of the `proton` program |
 | `SIEVE_AS_CODE_KEEP_DAYS` | unset | Snapshot pruning by age |
 | `SIEVE_AS_CODE_KEEP_LAST` | unset | Snapshot pruning by count |
+| `SIEVE_AS_CODE_STRICT_VERSION` | unset | `1` makes a `proton-cli` older than the tested version, or one whose version cannot be read, an error (exit 1) before any command runs. Anything else keeps the warning |
+| `SIEVE_AS_CODE_AUDIT_LOG` | unset | Absolute path of one audit-log file used instead of `<state root>/<account>/audit.log`. Every account run with it appends to that file, and lines carry no account name, so set one file per account if you need them apart. A relative path or a directory is rejected (exit 2) |
 
 Each account gets its own directory under both roots.
 
@@ -334,4 +336,4 @@ Versions follow semantic versioning. Until 1.0 the API and command options may s
 | `Proton will not have another filter running` | Your plan's active-filter limit is reached. The new filter can exist anyway, turned off: check with `plan` before trying again |
 | `checksum mismatch` | The snapshot was changed or damaged; use another one |
 | A retroactive run `failed` | The message is the one from `proton`. See [Checking progress](#checking-progress) before trying again |
-| `proton ... is older than the tested` | A warning only; upgrading `proton-cli` is recommended |
+| `proton ... is older than the tested` | A warning only; upgrading `proton-cli` is recommended. With `SIEVE_AS_CODE_STRICT_VERSION=1` it is an error |

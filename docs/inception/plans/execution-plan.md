@@ -53,6 +53,7 @@ Large (new command and API function). Impact: user-facing (`check`, exit codes, 
 | Unit 9 — CLI and public API | 4–8 | Medium |
 | Unit 10 — Offline check and report-all validation (change RVQ-Q46) | 1, 3, 7, 9 | Medium |
 | Unit 11 — Preview parity (change RVQ-Q48) | 2, 8, 9 | High |
+| Unit 12 — Host-integration settings (change RVQ-Q49) | 1, 2 | Low |
 
 ### OPERATIONS PHASE
 

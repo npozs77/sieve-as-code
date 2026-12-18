@@ -43,8 +43,8 @@ Acceptance criteria cite requirement IDs; they do not restate them.
 | ID | Story | Acceptance |
 |---|---|---|
 | US-5.1 | As a Library Integrator, I want documented functions with typed results so that I can build on the tool. | Public API as listed in FR-CLI.2; CLI is a wrapper |
-| US-5.2 | As a Filter Maintainer, I want to point the tool at my directories with environment variables so that setup is one export. | FR-CLI.3 |
-| US-5.3 | As a Filter Maintainer, I want a warning, not a failure, on an untested `proton-cli` version so that newer releases keep working. | NFR-REL.3, NFR-REL.2 |
+| US-5.2 | As a Filter Maintainer, I want to point the tool at my directories with environment variables so that setup is one export. | FR-CLI.3; an optional audit-log file (NFR-SAFE.3, RVQ-Q49) |
+| US-5.3 | As a Filter Maintainer, I want a warning, not a failure, on an untested `proton-cli` version so that newer releases keep working. | NFR-REL.3, NFR-REL.2; an opt-in strict mode makes it an error (RVQ-Q49) |
 
 ## Epic 6 — Multiple accounts
 

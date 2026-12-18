@@ -64,3 +64,7 @@ No gaps. FR-ACCT.3 and FR-ACCT.4 belong to Units 9 and 2.
 - Defect (RVQ-Q42): audit times keep microseconds, so runs order against snapshot times; `_audit.py:_append`. Test: `test_record_has_exactly_four_keys_and_matching_kind`.
 
 - Addendum Unit 1 BR-16 built in Unit 10: `module` and `action` fields; `_audit.py:_append`, `record_write`. Tests: `test_audit.py`.
+
+## Addendum — Unit 12 (RVQ-Q49)
+
+BR-23, BR-24: `_settings.py:_audit_override`, `strict_version`; traced in the Unit 12 summary.

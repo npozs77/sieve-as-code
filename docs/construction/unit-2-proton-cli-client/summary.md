@@ -73,3 +73,7 @@ No gaps.
 | Rule | File → function | Test |
 |---|---|---|
 | BR-22 | `_client.py:ProtonClient.contact_group` | see Unit 11 summary |
+
+## Addendum — Unit 12 (RVQ-Q49)
+
+BR-23: `_client.py:_check_version`, `connect`; traced in the Unit 12 summary.

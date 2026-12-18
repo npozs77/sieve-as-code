@@ -18,6 +18,7 @@ from sieve_as_code._settings import (
     proton_cli,
     resolve_account,
     retention,
+    strict_version,
 )
 
 
@@ -202,7 +203,7 @@ def test_proton_cli_default_and_override() -> None:
 
 
 # BR-14
-def test_env_example_lists_exactly_the_six_variables() -> None:
+def test_env_example_lists_exactly_the_eight_variables() -> None:
     text = (Path(__file__).parents[2] / ".env.example").read_text()
     keys = set(re.findall(r"^(SIEVE_AS_CODE_[A-Z_]+)=", text, re.MULTILINE))
     assert keys == {
@@ -212,6 +213,8 @@ def test_env_example_lists_exactly_the_six_variables() -> None:
         "SIEVE_AS_CODE_PROTON_CLI",
         "SIEVE_AS_CODE_KEEP_DAYS",
         "SIEVE_AS_CODE_KEEP_LAST",
+        "SIEVE_AS_CODE_STRICT_VERSION",
+        "SIEVE_AS_CODE_AUDIT_LOG",
     }
 
 
@@ -238,3 +241,75 @@ def test_retention_rejects_anything_but_a_positive_whole_number(
     os.environ[variable] = bad
     with pytest.raises(ValidationError, match=variable):
         retention()
+
+
+# Unit 1 BR-23
+def test_the_audit_log_override_replaces_the_per_account_path(tmp_path: Path) -> None:
+    target = tmp_path / "shared" / "journal.log"
+    os.environ["SIEVE_AS_CODE_AUDIT_LOG"] = str(target)
+    assert account_paths("work").audit_log == target
+    assert account_paths("home").audit_log == target
+    assert not target.parent.exists()  # resolving creates nothing
+
+
+def test_the_audit_log_override_expands_a_leading_tilde(tmp_path: Path) -> None:
+    os.environ["SIEVE_AS_CODE_AUDIT_LOG"] = "~/journal.log"
+    assert account_paths("work").audit_log == tmp_path / "journal.log"
+
+
+@pytest.mark.parametrize("value", ["", "   "])
+def test_an_empty_audit_log_override_is_unset(value: str, tmp_path: Path) -> None:
+    os.environ["SIEVE_AS_CODE_AUDIT_LOG"] = value
+    expected = tmp_path / ".local" / "state" / "sieve-as-code" / "work" / "audit.log"
+    assert account_paths("work").audit_log == expected
+
+
+def test_a_relative_or_directory_audit_log_override_is_rejected(
+    tmp_path: Path,
+) -> None:
+    for value in ("journal.log", "rel/journal.log", str(tmp_path)):
+        os.environ["SIEVE_AS_CODE_AUDIT_LOG"] = value
+        with pytest.raises(ValidationError, match="SIEVE_AS_CODE_AUDIT_LOG"):
+            account_paths("work")
+
+
+# Unit 1 BR-24
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, False),
+        ("", False),
+        ("0", False),
+        ("true", False),
+        ("2", False),
+        (" 1 ", True),
+        ("1", True),
+    ],
+)
+def test_strict_version_is_on_only_for_exactly_one(
+    value: str | None, expected: bool
+) -> None:
+    if value is not None:
+        os.environ["SIEVE_AS_CODE_STRICT_VERSION"] = value
+    assert strict_version() is expected
+
+
+def test_two_accounts_append_to_one_override_file(tmp_path: Path) -> None:
+    from sieve_as_code._audit import record_check
+
+    os.environ["SIEVE_AS_CODE_AUDIT_LOG"] = str(tmp_path / "logs" / "all.log")
+    for account in ("work", "home"):
+        record_check(account_paths(account).audit_log, "ok", {"n": 1})
+    lines = (tmp_path / "logs" / "all.log").read_text().splitlines()
+    assert len(lines) == 2  # Unit 12 BR-3
+    assert not (tmp_path / ".local").exists()
+
+
+def test_a_bad_override_fails_every_command_with_exit_two(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from sieve_as_code import cli
+
+    os.environ["SIEVE_AS_CODE_AUDIT_LOG"] = "relative.log"
+    assert cli.main(["discover"]) == 2  # Unit 12 BR-1
+    assert "SIEVE_AS_CODE_AUDIT_LOG" in capsys.readouterr().err

@@ -69,6 +69,25 @@ def _root(variable: str, xdg_variable: str, home_subdir: str) -> Path:
         ) from exc
 
 
+def _audit_override() -> Path | None:
+    """Unit 1 BR-23: the shared audit-log file from the environment, validated."""
+    value = _env("SIEVE_AS_CODE_AUDIT_LOG")
+    if value is None:
+        return None
+    path = Path(value).expanduser()
+    if not path.is_absolute() or path.is_dir():
+        raise ValidationError(
+            "SIEVE_AS_CODE_AUDIT_LOG must be an absolute path to a file, "
+            f"got {value!r}"
+        )
+    return path
+
+
+def strict_version() -> bool:
+    """Unit 1 BR-24: true only when SIEVE_AS_CODE_STRICT_VERSION is exactly `1`."""
+    return _env("SIEVE_AS_CODE_STRICT_VERSION") == "1"
+
+
 def account_paths(account: str) -> AccountPaths:
     """Build one account's paths from the roots and the validated name. BR-5, BR-6."""
     name = _validate_account(account)
@@ -85,7 +104,7 @@ def account_paths(account: str) -> AccountPaths:
         account_marker=filters_root / "account.id",
         backups_dir=state_root / "backups",
         retroactive_dir=state_root / "retroactive",
-        audit_log=state_root / "audit.log",
+        audit_log=_audit_override() or state_root / "audit.log",
     )
 
 

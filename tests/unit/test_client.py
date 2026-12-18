@@ -693,3 +693,57 @@ def test_an_unknown_contact_group_is_a_client_error_with_its_exit_code(
     with pytest.raises(ClientError) as raised:
         client.contact_group("nope")
     assert raised.value.exit_code == 3
+
+
+# Unit 2 BR-23
+@pytest.mark.parametrize(
+    ("output", "exit_code", "message"),
+    [
+        ("proton version 5.6.9\n", 0, "5.6.9 is older than the tested 5.7.0"),
+        ("dev build\n", 0, "cannot read the proton version"),
+        ("", 1, "cannot read the proton version"),
+    ],
+)
+def test_strict_mode_refuses_an_old_or_unreadable_version(
+    fake_proton: FakeProton,
+    work_account: AccountPaths,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    output: str,
+    exit_code: int,
+    message: str,
+) -> None:
+    monkeypatch.setenv("SIEVE_AS_CODE_STRICT_VERSION", "1")
+    fake_proton.version_output = output
+    fake_proton.version_exit = exit_code
+    with pytest.raises(ClientError, match=message) as raised:
+        connect(work_account)
+    assert "SIEVE_AS_CODE_STRICT_VERSION" in str(raised.value)
+    assert capsys.readouterr().err == ""
+    assert [c.verb for c in fake_proton.calls] == ["--version"]
+
+
+@pytest.mark.parametrize("value", [None, "", "0", "yes"])
+def test_without_the_exact_setting_an_old_version_still_only_warns(
+    fake_proton: FakeProton,
+    work_account: AccountPaths,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    value: str | None,
+) -> None:
+    if value is not None:
+        monkeypatch.setenv("SIEVE_AS_CODE_STRICT_VERSION", value)
+    fake_proton.version_output = "proton version 5.6.0\n"
+    assert connect(work_account).account == "work"
+    assert "older than the tested" in capsys.readouterr().err
+
+
+def test_strict_mode_accepts_the_tested_version(
+    fake_proton: FakeProton,
+    work_account: AccountPaths,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("SIEVE_AS_CODE_STRICT_VERSION", "1")
+    assert connect(work_account).account == "work"
+    assert capsys.readouterr().err == ""

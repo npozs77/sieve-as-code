@@ -24,3 +24,11 @@
 | BR-20 | `retroactive-status [FILTER\|SNAPSHOT]`: a snapshot reference (Unit 8 BR-26) prints that run's line, a note when the script changed or the filter is gone, and its pending (with actions), gone and unchecked messages. Otherwise it prints the recent runs, unpreviewed ones included, oldest first and numbered: start, filter, `accepted`, `failed` or `result not recorded`, the counts (gone and unchecked when not zero) or `progress unknown (no preview)`, and the snapshot name or `-`; then each skipped snapshot with its reason and the count of older runs; with no rows, `no runs in the last 24 hours` (naming the filter). When stdin is a terminal and rows exist, it asks once for a number: empty or end of input finishes; a listed number prints that run's details (for an unpreviewed run, its line, reason and that no snapshot was saved); anything else is a `ValidationError`. A note that expiry cannot be checked is printed when a reported run saved one. | FR-RETRO.4, FR-CLI.1, RVQ-Q39 |
 | BR-21 | Addendum (RVQ-Q46). `check` prints only issue lines on stdout and exits 0 (clean) or 1 (issues); it makes no `proton-cli` call and writes no audit line. `check_declared(account=None)` returns a frozen `CheckReport(issues)`. | FR-CHK.1, FR-CLI.2 |
 | BR-22 | Addendum (RVQ-Q46). `plan`, `apply`, `import_live`, `import_sieve_files` and `apply_retroactive` run the check before opening a session; a failure raises `ValidationError` (exit 2), and `plan` audit-logs `invalid`. `import` checks only existing declared files. | FR-CHK.3 |
+
+## Addendum — Unit 11 (change RVQ-Q48)
+
+Unit 11 builds this row; it is not restated there.
+
+| ID | Rule (condition → outcome) | Source |
+|----|----------------------------|--------|
+| BR-23 | Addendum (RVQ-Q48). `retroactive-audit` prints per filter: would change (`visible`), expiry only, already there, drafts, and a note (`approximate`, `N no-op flag actions`, or the not-previewable reason); `apply-retroactive`'s preview states the same split before the typed confirmation. `RetroPreview` and `AuditRow` fields are exported as Unit 8 BR-38 gives them; exit codes are unchanged. | FR-RETRO.1, FR-RETRO.5, FR-CLI.1 |

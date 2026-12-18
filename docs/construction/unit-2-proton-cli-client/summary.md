@@ -67,3 +67,9 @@ No gaps.
 - RVQ-Q41 (change, Gate 3 approved): `list_messages` merges `all`, `spam` and `trash` (BR-5, BR-20; `_client.py:_message_rows`; `test_messages_*`, `test_a_message_*`, `test_one_failing_folder_*`).
 - Change (Gate 3 approved, RVQ-Q43): the failure reason is the `Error:` line (BR-10; `_client.py:_reason`, `test_the_reason_is_the_error_line_else_the_first`); `apply_retroactively` waits 120 s (BR-12; `test_timeout_names_the_seconds`).
 - Change (Gate 3 approved, RVQ-Q45): `TESTED_MINIMUM` is 5.7.0 (BR-8; `test_version_boundaries`, `test_old_version_warning_names_detected_and_tested`).
+
+## Addendum — Unit 11 (RVQ-Q48)
+
+| Rule | File → function | Test |
+|---|---|---|
+| BR-22 | `_client.py:ProtonClient.contact_group` | see Unit 11 summary |

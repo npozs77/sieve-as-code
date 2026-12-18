@@ -367,6 +367,7 @@ LISTINGS: list[tuple[str, str, Callable[[ProtonClient], object]]] = [
     ("mail settings folders list", "folders", lambda c: c.list_folders()),
     ("mail settings labels list", "labels", lambda c: c.list_labels()),
     ("mail messages list", "messages", lambda c: c.list_messages()),
+    ("contacts groups get", "members", lambda c: c.contact_group("G")),
 ]
 
 
@@ -675,3 +676,20 @@ def test_a_dash_leading_id_can_be_updated_and_deleted(
     assert client.get_filter(live_id).raw_sieve == "stop;"
     client.delete_filter(live_id)
     assert fake_proton.names() == []
+
+
+def test_a_contact_group_is_read_with_the_name_after_a_double_dash(
+    client: ProtonClient, fake_proton: FakeProton
+) -> None:  # Unit 2 BR-22
+    fake_proton.groups["-odd"] = ["a@x.org", "B@x.org"]
+    assert client.contact_group("-odd") == ["a@x.org", "B@x.org"]
+    call = fake_proton.calls[-1]
+    assert call.argv[-4:] == ["groups", "get", "--", "-odd"]
+
+
+def test_an_unknown_contact_group_is_a_client_error_with_its_exit_code(
+    client: ProtonClient, fake_proton: FakeProton
+) -> None:  # Unit 2 BR-22
+    with pytest.raises(ClientError) as raised:
+        client.contact_group("nope")
+    assert raised.value.exit_code == 3

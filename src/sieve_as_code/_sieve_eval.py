@@ -14,6 +14,8 @@ _MAX_RECIPIENT_KEYS = 10  # BR-10
 _FLAGS = {"\\seen", "\\flagged"}  # BR-12
 _FIELDS = {"from", "to", "subject"}
 _LOWER = {ord(c): ord(c) + 32 for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
+_ADDRBOOK = re.compile(r"^:addrbook:personal\?label=(.+)$", re.DOTALL)  # Unit 8 BR-36
+_COMPARATORS = {"i;ascii-casemap", "i;octet", "i;unicode-casemap"}  # Unit 8 BR-35
 _TOKEN = re.compile(
     r"""(?P<space>[ \t\r\n]+)|(?P<hash>\#[^\n]*)|(?P<block>/\*.*?\*/)
     |(?P<string>"(?:[^"\\]|\\.)*")|(?P<tag>:[A-Za-z_][A-Za-z0-9_]*)
@@ -34,6 +36,18 @@ _GUARD_BLOCKS = (("}",), ("return", ";", "}"))
 def _fold(text: str) -> str:
     """The `i;ascii-casemap` comparator: ASCII letters only (BR-7)."""
     return text.translate(_LOWER)
+
+
+def _identity(text: str) -> str:
+    """The `i;octet` comparator: no folding (Unit 8 BR-35)."""
+    return text
+
+
+_FOLDS: dict[str, Callable[[str], str]] = {
+    "i;ascii-casemap": _fold,
+    "i;octet": _identity,
+    "i;unicode-casemap": str.casefold,
+}
 
 
 @dataclass(frozen=True)
@@ -57,6 +71,7 @@ class Outcome:
     files: tuple[str, ...]
     flags: frozenset[str]
     expire_days: int | None
+    noop_flags: bool = False  # Unit 8 BR-37
 
 
 @dataclass
@@ -64,6 +79,7 @@ class _State:
     files: list[str] = field(default_factory=list)
     flags: set[str] = field(default_factory=set)
     expire_days: int | None = None
+    noop_flags: bool = False
 
 
 _Test = Callable[[MailMessage], bool]
@@ -78,6 +94,18 @@ class CompiledScript:
     mailboxes: tuple[str, ...]
     recipient_keys: tuple[str, ...]
     excludes_spam: bool  # BR-4: starts with a spam guard that returns
+    groups: tuple[str, ...] = ()  # contact groups a `:list` test reads
+    approximate: bool = False  # Unit 8 BR-35: a unicode comparator
+    # Filled by the caller, per group in `groups`, before `evaluate` (Unit 11 BR-1).
+    members: dict[str, frozenset[str]] = field(default_factory=dict)
+
+
+class _Spec(NamedTuple):
+    """The tags of one `address` or `header` test."""
+
+    op: str
+    part: str
+    fold: Callable[[str], str]
 
 
 class _Token(NamedTuple):
@@ -108,10 +136,10 @@ def _unquote(literal: str) -> str:
     return re.sub(r"\\(.)", r"\1", literal[1:-1], flags=re.DOTALL)
 
 
-def _wildcard(pattern: str) -> re.Pattern[str]:
+def _wildcard(pattern: str, fold: Callable[[str], str]) -> re.Pattern[str]:
     """`:matches` pattern: `*` and `?` match, `\\` escapes (BR-7)."""
     out: list[str] = []
-    chars = iter(_fold(pattern))
+    chars = iter(fold(pattern))
     for char in chars:
         if char == "\\":
             out.append(re.escape(next(chars, "\\")))
@@ -120,14 +148,14 @@ def _wildcard(pattern: str) -> re.Pattern[str]:
     return re.compile("".join(out), re.DOTALL)
 
 
-def _matcher(op: str, key: str) -> Callable[[str], bool]:
-    folded = _fold(key)
+def _matcher(op: str, key: str, fold: Callable[[str], str]) -> Callable[[str], bool]:
+    folded = fold(key)
     if op == "is":
-        return lambda value: _fold(value) == folded
+        return lambda value: fold(value) == folded
     if op == "contains":
-        return lambda value: folded in _fold(value)
-    pattern = _wildcard(key)
-    return lambda value: pattern.fullmatch(_fold(value)) is not None
+        return lambda value: folded in fold(value)
+    pattern = _wildcard(key, fold)
+    return lambda value: pattern.fullmatch(fold(value)) is not None
 
 
 def _address_part(address: str, part: str) -> str:
@@ -145,6 +173,9 @@ class _Parser:
         self.pos = 0
         self.mailboxes: list[str] = []
         self.keys: list[str] = []
+        self.groups: list[str] = []
+        self.members: dict[str, frozenset[str]] = {}
+        self.approximate = False
         self.excludes_spam = False
 
     @property
@@ -256,10 +287,10 @@ class _Parser:
         return run
 
     def _flags(self, name: str) -> _Command:
-        values = {_fold(flag) for flag in self._strings()}
+        given = {_fold(flag) for flag in self._strings()}
         self._expect(";")
-        if not values <= _FLAGS:
-            raise self._fail("flag")
+        values = given & _FLAGS  # Unit 8 BR-37: other names change nothing
+        other = given != values
 
         def run(_m: MailMessage, state: _State) -> bool:
             if name == "addflag":
@@ -268,6 +299,7 @@ class _Parser:
                 state.flags = set(values)
             else:
                 state.flags -= values
+            state.noop_flags = state.noop_flags or other
             return False
 
         return run
@@ -330,36 +362,67 @@ class _Parser:
         self._expect(")")
         return lambda m: combine([test(m) for test in tests])
 
+    def _comparator(self) -> Callable[[str], str]:
+        """Unit 8 BR-35: the folding of `:comparator STRING`."""
+        line = self.current.line
+        name = _fold(self._string())
+        if name not in _COMPARATORS:
+            raise UnsupportedSieve(":comparator", line)
+        self.approximate = self.approximate or name == "i;unicode-casemap"
+        return _FOLDS[name]
+
     def _match(self, kind: str) -> _Test:
-        op, part = "is", "all"
+        line = self.current.line
+        spec = _Spec("is", "all", _fold)
         while self.current.kind == "tag":
             tag = self._take().value.lower()[1:]
-            if tag in {"is", "contains", "matches"}:
-                op = tag
+            if tag in {"is", "contains", "matches", "list"}:
+                spec = spec._replace(op=tag)
             elif tag in {"all", "localpart", "domain"} and kind == "address":
-                part = tag
+                spec = spec._replace(part=tag)
+            elif tag == "comparator":
+                spec = spec._replace(fold=self._comparator())
             else:
                 self.pos -= 1
                 raise self._fail(f":{tag}")
         fields = {_fold(name) for name in self._strings()}
         keys = self._strings()
+        if spec.op == "list":
+            return self._list_test(kind, fields, keys, line)
         if not fields <= _FIELDS:
             raise self._fail("header name")
-        tests = [self._field_test(f, kind, op, part, keys) for f in sorted(fields)]
+        tests = [self._field_test(f, kind, spec, keys) for f in sorted(fields)]
         return lambda m: any(test(m) for test in tests)
 
-    def _field_test(
-        self, name: str, kind: str, op: str, part: str, keys: list[str]
+    def _list_test(
+        self, kind: str, fields: set[str], keys: list[str], line: int
     ) -> _Test:
+        """Unit 8 BR-36: `header :list "from"` against contact groups."""
+        found = [_ADDRBOOK.match(key) for key in keys]
+        if kind != "header" or fields != {"from"} or not all(found):
+            raise UnsupportedSieve(":list", line)
+        names = [match.group(1) for match in found if match]
+        self.groups.extend(name for name in names if name not in self.groups)
+        members = self.members
+        return lambda m: any(
+            m.from_address.casefold() in members.get(name, frozenset())
+            for name in names
+        )
+
+    def _field_test(
+        self, name: str, kind: str, spec: "_Spec", keys: list[str]
+    ) -> _Test:
+        op, part, fold = spec
         if name == "to":
-            if op == "matches" or part != "all":
-                raise self._fail("to test")
+            # Unit 8 BR-34: a wildcard cannot be answered by a recipient search.
+            if op == "matches" and any(c in key for key in keys for c in "*?\\"):
+                raise self._fail("to test with wildcard")
             folded = [_fold(key) for key in keys]
             self.keys.extend(key for key in folded if key not in self.keys)
             if len(self.keys) > _MAX_RECIPIENT_KEYS:
                 raise self._fail("recipient keys")
             return lambda m: any(key in m.to_keys for key in folded)
-        matchers = [_matcher(op, key) for key in keys]
+        matchers = [_matcher(op, key, fold) for key in keys]
         if name == "subject":
             return lambda m: any(match(m.subject) for match in matchers)
         if kind == "address":
@@ -389,7 +452,15 @@ def compile_script(script: str) -> CompiledScript:
     targets = tuple({t.casefold(): t for t in reversed(parser.mailboxes)}.values())[
         ::-1
     ]
-    return CompiledScript(program, targets, tuple(parser.keys), parser.excludes_spam)
+    return CompiledScript(
+        program,
+        targets,
+        tuple(parser.keys),
+        parser.excludes_spam,
+        tuple(parser.groups),
+        parser.approximate,
+        parser.members,
+    )
 
 
 def evaluate(compiled: CompiledScript, message: MailMessage) -> Outcome:
@@ -397,4 +468,4 @@ def evaluate(compiled: CompiledScript, message: MailMessage) -> Outcome:
     state = _State()
     _run(compiled.program, message, state)
     ordered = tuple({t.casefold(): t for t in reversed(state.files)}.values())[::-1]
-    return Outcome(ordered, frozenset(state.flags), state.expire_days)
+    return Outcome(ordered, frozenset(state.flags), state.expire_days, state.noop_flags)

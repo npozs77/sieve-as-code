@@ -25,3 +25,9 @@ Output shapes marked ✔ were confirmed live against `proton` 4.2.3 and re-confi
 | BR-19 | `list_folders` and `list_labels` return `MailTarget(id, name, path)`; `path` is the response `path` or, if absent, `name` (✔). `create_folder` adds `--parent ID` only when a parent id is given; `create_label` and `create_folder` take no other flags. | FR-PLAN.3 |
 | BR-20 | `list_messages(to=None)` runs `messages list --folder F --limit 0` for `all`, `spam` and `trash` in that order, adding `--to ADDRESS` to each when given, and returns the `messages` dicts merged by `id`, keeping the first copy; their other fields are fixed by Unit 8. A failed or unexpected listing, or a row whose `id` is not a non-empty string, fails the whole call. | FR-RETRO.1, RVQ-Q41 |
 | BR-21 | `apply_retroactively(live_id)` is one `filters apply ID` call that returns when the process returns; the client never polls. | CON-2 |
+
+Unit 11 builds this row; it is not restated there.
+
+| ID | Rule (condition → outcome) | Source |
+|----|----------------------------|--------|
+| BR-22 | Addendum (RVQ-Q48). `contact_group(name)` is one `contacts groups get -- NAME` call (read-only) returning the member addresses as strings. A missing group → `ClientError` carrying `proton`'s one-line reason; output without a member list of addresses → `ClientError` as for any other unexpected shape (BR-10). Addresses are never logged (NFR-SAFE.2). | FR-RETRO.2, NFR-SAFE.2 |

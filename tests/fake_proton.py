@@ -42,6 +42,7 @@ class FakeProton:
     labels: list[dict[str, Any]] = field(default_factory=list)
     messages: list[dict[str, Any]] = field(default_factory=list)
     recipients: dict[str, list[str]] = field(default_factory=dict)
+    groups: dict[str, list[str]] = field(default_factory=dict)  # name -> member emails
     failures: dict[str, tuple[int, str]] = field(default_factory=dict)
     outputs: dict[str, str] = field(default_factory=dict)
     hangs: set[str] = field(default_factory=set)
@@ -133,12 +134,21 @@ class FakeProton:
                 a, self.labels
             ),
             ("mail", "messages", "list"): self._messages_list,
+            ("contacts", "groups", "get"): self._groups_get,
         }
 
     def _account_get(self, args: list[str], stdin: str | None) -> tuple[int, Any, str]:
         if not self.signed_in:
             return 2, None, "not signed in"
         return 0, {"id": self.account_id, "profile": "work", "session": "valid"}, ""
+
+    def _groups_get(self, args: list[str], stdin: str | None) -> tuple[int, Any, str]:
+        """`proton` exits 3 for an unknown group; members carry an `email`."""
+        assert args[0] == "--"
+        if args[1] not in self.groups:
+            return 3, None, f'Error: No group matching "{args[1]}".'
+        members = [{"id": "m", "email": email} for email in self.groups[args[1]]]
+        return 0, {"id": "g", "name": args[1], "members": members}, ""
 
     def _messages_list(
         self, args: list[str], stdin: str | None

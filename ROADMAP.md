@@ -19,7 +19,7 @@ Direction between the first release (0.1.0) and 1.0. Items are candidates, not p
 | `--output json` | Scripting and wrappers | large |
 | More Sieve in the preview | Constructs that change nothing visible, once checked against Proton's behaviour | small each |
 
-Some preview limits come from the data, not the code: the message listing carries only from, to and subject, so tests on other headers and contact-group lists (`:list`) cannot be previewed.
+Some preview limits come from the data, not the code: the message listing carries only from, to and subject, so tests on other headers cannot be previewed. Contact-group lists (`:list`) can: their members come from a separate call.
 
 ## 1.0
 

@@ -12,5 +12,6 @@
 | 8 | FR-RETRO.1–5 | US-4.1–4.4 |
 | 9 | FR-CLI.1, FR-CLI.2, FR-ACCT.3, FR-BAK.6 (flags), NFR-OPS.1, NFR-TEST.2 | US-5.1, US-6.2 |
 | 10 | FR-CHK.1–4, FR-DECL.8 (amends FR-DECL.5, FR-DECL.7, FR-CLI.1, FR-CLI.2, NFR-SAFE.3) | US-2.6 |
+| 11 | FR-RETRO.1, FR-RETRO.2, FR-RETRO.5 (amended, RVQ-Q48) | US-4.1, US-4.4 |
 
 Every FR, NFR and story in `requirements.md` and `stories.md` appears above; CON-1 to CON-4 are design constraints with no owning unit.

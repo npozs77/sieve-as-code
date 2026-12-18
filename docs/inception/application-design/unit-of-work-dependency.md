@@ -12,5 +12,6 @@
 | 8 Retroactive run | 2, 4 |
 | 9 CLI and public API | 4, 5, 6, 7, 8 |
 | 10 Offline check | 1, 3, 7, 9 |
+| 11 Preview parity | 2, 8, 9 |
 
 Component edges in `component-dependency.md` are consistent with these: `backup` uses `live` (Unit 4), `apply`/`restore` use `plan` and `backup`, `retroactive` uses `client` and `live`.

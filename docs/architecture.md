@@ -107,7 +107,8 @@ flowchart TD
 ```
 
 - The command line previews, asks, then calls the run function, which **builds the preview again**. The saved snapshot therefore reflects the mailbox at run time, which can differ slightly from what was on screen.
-- Recipient tests use Proton's recipient search, because the message listing has no `to` field. Those previews are marked approximate.
+- Recipient tests use Proton's recipient search, because the message listing has no `to` field. Those previews are marked approximate. A `:list` test reads the contact group's members with one `proton` call per group.
+- `preview` and `retroactive-audit` both go through one function, so their counts cannot differ: each message the filter acts on is would-change, expiry-only or already-there.
 - Runs may overlap. Proton cannot report whether a run is active, so the tool gives no verdict and never blocks on one.
 - A snapshot saves each message's planned actions. Status compares them with the mailbox, and a preview leaves out the actions that accepted runs of the same filter still have pending. That changes only what is shown: `filters apply` always runs the whole filter.
 

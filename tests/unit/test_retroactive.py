@@ -394,7 +394,7 @@ def test_system_folders_custom_folders_and_labels_resolve_case_insensitively(
     [
         ('fileinto "Nowhere";', "target 'Nowhere' does not exist"),
         ("size :over 1M;", "size at line 1"),
-        ('if header :matches "to" "a*" { stop; }', "to test at line 1"),
+        ('if header :matches "to" "a*" { stop; }', "to test with wildcard at line 1"),
     ],
 )
 def test_unsupported_filters_are_not_previewable_never_guessed(
@@ -455,17 +455,20 @@ def test_flags_and_expire_actions(
     mail(fake_proton, "done", unread=0, labels=["5", "10"])
     fake_proton.messages[-1]["labels"] = ["5", "10"]
     entries = {e.message_id: e for e in preview(work_account, client, "F").entries}
-    assert set(entries) == {"fresh", "read"}
+    assert set(entries) == {"fresh", "read", "starred", "done"}  # BR-38
     assert entries["fresh"].actions == ("read", "star", "expire 30 day")
     assert entries["read"].actions == ("star", "expire 30 day")
+    assert entries["done"].actions == ("expire 30 day",)
 
 
-def test_expire_alone_never_counts_a_message(
+def test_expire_alone_is_an_expiry_only_entry(
     fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
-) -> None:
+) -> None:  # Unit 8 BR-38
     fake_proton.add_filter("E", 'expire "day" "30";')
     mail(fake_proton, "m1")
-    assert preview(work_account, client, "E").entries == ()
+    shown = preview(work_account, client, "E")
+    assert [e.actions for e in shown.entries] == [("expire 30 day",)]
+    assert (shown.visible, shown.expiry_only, shown.already) == (0, 1, 0)
 
 
 def test_a_label_already_present_changes_nothing(

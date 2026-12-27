@@ -72,6 +72,11 @@ def mail(fake: FakeProton, mid: str, **fields: Any) -> dict[str, Any]:
     return row
 
 
+def in_days(days: int) -> int:
+    """Epoch seconds `days` from now, for a listing row's `expires`."""
+    return int((datetime.now(UTC) + timedelta(days=days)).timestamp())
+
+
 def calls(fake: FakeProton, verb: str) -> list[Any]:
     return [c for c in fake.calls if c.verb == verb]
 
@@ -461,14 +466,86 @@ def test_flags_and_expire_actions(
     assert entries["done"].actions == ("expire 30 day",)
 
 
-def test_expire_alone_is_an_expiry_only_entry(
-    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
-) -> None:  # Unit 8 BR-38
-    fake_proton.add_filter("E", 'expire "day" "30";')
-    mail(fake_proton, "m1")
+EXPIRING = 'require ["vnd.proton.expire"];\nexpire "day" "30";'
+
+
+@pytest.mark.parametrize(
+    ("expires", "needed"),
+    [
+        (None, True),  # no expiry
+        (0, True),  # `0` is how a listing may say none
+        (in_days(10), True),  # shorter: the filter wins
+        (in_days(149), True),  # longer: the filter wins
+        (in_days(31), True),  # the next day
+        (in_days(30), False),  # on the day
+    ],
+)
+def test_expire_is_an_action_checked_against_the_listing(
+    fake_proton: FakeProton,
+    client: ProtonClient,
+    work_account: AccountPaths,
+    expires: int | None,
+    needed: bool,
+) -> None:  # Unit 8 BR-41
+    fake_proton.add_filter("E", EXPIRING)
+    row = mail(fake_proton, "m1")
+    if expires is not None:
+        row["expires"] = expires
     shown = preview(work_account, client, "E")
-    assert [e.actions for e in shown.entries] == [("expire 30 day",)]
-    assert (shown.visible, shown.expiry_only, shown.already) == (0, 1, 0)
+    assert [e.actions for e in shown.entries] == ([("expire 30 day",)] * needed)
+    assert shown.already == (not needed)
+
+
+@pytest.mark.parametrize(
+    ("expires", "audited", "previewed"),
+    [
+        (None, 1, 1),
+        (in_days(31), 1, 1),  # later: pending
+        (in_days(30), 0, 0),  # on the day: in place
+        (in_days(10), 0, 1),  # earlier: in place for the audit, reset by a run
+    ],
+)
+def test_the_audit_accepts_an_earlier_expiry_that_a_preview_would_reset(
+    fake_proton: FakeProton,
+    client: ProtonClient,
+    work_account: AccountPaths,
+    expires: int | None,
+    audited: int,
+    previewed: int,
+) -> None:  # Unit 8 BR-42
+    fake_proton.add_filter("E", EXPIRING)
+    row = mail(fake_proton, "m1")
+    if expires is not None:
+        row["expires"] = expires
+    assert audit_all(work_account, client).rows[0].changes == audited
+    assert len(preview(work_account, client, "E").entries) == previewed
+
+
+def test_a_filter_without_expire_never_looks_at_the_expiry(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # Unit 8 BR-41
+    fake_proton.add_filter("N", NEWS)
+    mail(fake_proton, "m1", labels=["5", "F1"], expires=in_days(3))
+    shown = preview(work_account, client, "N")
+    assert (shown.entries, shown.already) == ((), 1)
+
+
+@pytest.mark.parametrize("bad", ["soon", 1.5, True, [1]])
+def test_a_malformed_expires_is_an_unexpected_listing(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths, bad: Any
+) -> None:  # Unit 8 BR-41
+    fake_proton.add_filter("E", EXPIRING)
+    mail(fake_proton, "m1", expires=bad)
+    with pytest.raises(ClientError, match="unexpected proton output"):
+        preview(work_account, client, "E")
+
+
+def test_a_nonsense_expiry_date_counts_as_missing(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # Unit 8 BR-41
+    fake_proton.add_filter("E", EXPIRING)
+    mail(fake_proton, "m1", expires=10**18)
+    assert len(preview(work_account, client, "E").entries) == 1
 
 
 def test_a_label_already_present_changes_nothing(
@@ -804,7 +881,7 @@ def test_status_reports_done_pending_and_gone(
         ("m2", ("move: News",))
     ]
     assert result.result == "accepted" and result.started is not None
-    assert not result.script_changed and not result.expiry_unchecked
+    assert not result.script_changed
 
 
 def test_status_sees_a_move_to_trash_as_done_with_almost_all_mail_on(
@@ -842,14 +919,48 @@ def test_status_says_what_it_cannot_check(
     fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
 ) -> None:
     fake_proton.add_filter("F", NEWS + 'require "vnd.proton.expire"; expire "day" "9";')
-    mail(fake_proton, "m1")
+    row = mail(fake_proton, "m1")
     run(work_account, client, "F", "F", "r")
     pending = one(work_account, client).pending
     assert pending[0].actions == ("move: News", "expire 9 day")
+    row["expires"] = in_days(9)
     fake_proton.folders.clear()  # the target is gone: nothing can be compared
     result = one(work_account, client)
     assert (result.unchecked, result.pending, result.done) == (("m1",), (), 0)
-    assert result.expiry_unchecked
+
+
+@pytest.mark.parametrize(
+    ("expires", "done"),
+    [(None, False), (in_days(5), False), (in_days(9), True), (in_days(180), True)],
+)
+def test_status_checks_a_saved_expiry_against_the_runs_own_day(
+    fake_proton: FakeProton,
+    client: ProtonClient,
+    work_account: AccountPaths,
+    expires: int | None,
+    done: bool,
+) -> None:  # Unit 8 BR-27
+    fake_proton.add_filter("E", 'require "vnd.proton.expire"; expire "day" "9";')
+    row = mail(fake_proton, "m1")
+    run(work_account, client, "E", "E", "r")
+    if expires is not None:
+        row["expires"] = expires  # a later run or a hand extension counts as done
+    result = one(work_account, client)
+    assert (result.done, len(result.pending), result.unchecked) == (done, not done, ())
+    if not done:
+        assert result.pending[0].actions == ("expire 9 day",)
+
+
+def test_status_cannot_date_a_snapshot_without_a_start_time(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # Unit 8 BR-27
+    fake_proton.add_filter("E", EXPIRING)
+    mail(fake_proton, "m1")
+    report = run(work_account, client, "E", "E", "r")
+    assert report.snapshot is not None
+    renamed = report.snapshot.with_name("by-hand.json")
+    report.snapshot.rename(renamed)
+    assert one(work_account, client, renamed).unchecked == ("m1",)
 
 
 def test_every_planned_action_is_compared_with_the_mailbox(
@@ -1106,15 +1217,15 @@ def test_a_later_run_only_tracks_what_earlier_runs_do_not_cover(
 ) -> None:  # BR-31
     fake_proton.add_filter("News", NEWS + EXPIRE)
     for mid in ("m1", "m2", "m3"):
-        mail(fake_proton, mid)
+        mail(fake_proton, mid, expires=in_days(180))
     first = run(work_account, client, "News", "News", "one")
     moved_to_news(fake_proton, "m1")  # run one is part way
     mail(fake_proton, "m4")
     fake_proton.filters[0]["sieve"] = NEWS + 'fileinto "Receipts";\n' + EXPIRE
     shown = preview(work_account, client, "News")
     assert {e.message_id: e.actions for e in shown.entries} == {
-        "m1": ("label: Receipts", "expire 180 day"),
-        "m2": ("label: Receipts",),  # the move and the expiry are run one's
+        "m1": ("label: Receipts",),
+        "m2": ("label: Receipts",),  # the move is run one's
         "m3": ("label: Receipts",),
         "m4": ("move: News", "label: Receipts", "expire 180 day"),
     }
@@ -1140,6 +1251,32 @@ def test_a_fully_covered_filter_can_still_be_run(
     assert json.loads(again.snapshot.read_text())["messages"] == {}
     assert audit_lines(work_account)[-1]["detail"]["messages"] == 0
     assert one(work_account, client, again.snapshot).done == 0
+
+
+def test_the_audit_leaves_out_what_an_accepted_run_still_has_pending(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # Unit 8 BR-40
+    started(fake_proton, work_account, client)
+    [row] = audit_all(work_account, client).rows
+    assert (row.changes, row.covered) == (0, 3)
+    fake_proton.filters[0]["sieve"] = NEWS + 'fileinto "Receipts";\n'
+    mail(fake_proton, "m4")
+    [row] = audit_all(work_account, client).rows
+    assert (row.changes, row.covered) == (4, 0)  # a new action is not covered
+    assert audit_lines(work_account)[-1]["detail"] == {
+        "filters": 1,
+        "not_previewable": 0,
+        "approximate": 0,
+    }
+
+
+def test_the_audit_ignores_runs_that_covered_nothing(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # Unit 8 BR-40, BR-31
+    started(fake_proton, work_account, client)
+    work_account.audit_log.unlink()
+    [row] = audit_all(work_account, client).rows
+    assert (row.changes, row.covered) == (3, 0)
 
 
 @pytest.mark.parametrize("log", [None, b"", b"\xff\xfe", b"junk\n[1]\n{}\n"])

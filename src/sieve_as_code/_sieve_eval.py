@@ -62,6 +62,7 @@ class MailMessage:
     unread: bool
     labels: frozenset[str]
     to_keys: frozenset[str] = frozenset()
+    expires: int | None = None  # epoch seconds; None when no expiry is set
 
 
 @dataclass(frozen=True)

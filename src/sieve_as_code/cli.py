@@ -157,11 +157,8 @@ def _covered_lines(preview: RetroPreview) -> list[str]:
 
 
 def _split_lines(preview: RetroPreview) -> list[str]:
-    """Unit 9 BR-23: visible, expiry-only and already-there counts, and no-ops."""
-    lines = [
-        f"{preview.visible} would change, {preview.expiry_only} only get an expiry "
-        f"the listing cannot show, {preview.already} already there"
-    ]
+    """Unit 9 BR-23: would-change and already-there counts, drafts and no-ops."""
+    lines = [f"{len(preview.entries)} would change, {preview.already} already there"]
     if preview.drafts:
         lines.append(f"of the changes, {preview.drafts} are drafts")
     if preview.noop_flags:
@@ -419,12 +416,6 @@ def _list_lines(
     return lines
 
 
-def _expiry_lines(report: RetroStatusReport) -> list[str]:
-    if any(run.expiry_unchecked for run in report.runs):
-        return ["note: expiry cannot be checked from the mailbox listing"]
-    return []
-
-
 def _chosen(rows: list[tuple[str, list[str]]]) -> list[str]:
     """BR-20: on a terminal, the details of the number typed, if any."""
     if not rows or not sys.stdin.isatty():
@@ -443,10 +434,10 @@ def _retroactive_status(args: argparse.Namespace) -> int:
     report = api.retroactive_status(args.ref, account=args.account)
     if args.ref is not None and is_snapshot_ref(args.ref):
         lines = [line for run in report.runs for line in _detail_lines(run)]
-        _show(args, [*lines, *_expiry_lines(report)])
+        _show(args, lines)
         return 0
     rows = _run_list(report)
-    _show(args, [*_list_lines(report, args.ref, rows), *_expiry_lines(report)])
+    _show(args, _list_lines(report, args.ref, rows))
     for line in _chosen(rows):
         print(line)
     return 0
@@ -460,10 +451,8 @@ def _retroactive_audit(args: argparse.Namespace) -> int:
         if row.changes is None:
             count = "not previewable"
         else:
-            count = (
-                f"{row.visible} would change, {row.expiry_only} expiry only, "
-                f"{row.already} already there"
-            )
+            count = f"{row.changes} would change, {row.already} already there"
+            notes += [f"{row.covered} pending from earlier runs"] * bool(row.covered)
             notes += [f"{row.drafts} drafts"] * bool(row.drafts)
             notes += [f"{row.noop_flags} no-op flag messages"] * bool(row.noop_flags)
         lines.append(

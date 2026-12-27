@@ -13,7 +13,7 @@ from sieve_as_code._model import ClientError
 from sieve_as_code._retroactive import audit_all, preview
 from sieve_as_code._settings import AccountPaths
 from tests.fake_proton import FakeProton
-from tests.unit.test_retroactive import NEWS, NEWS_RULE, RETURNING_GUARD, mail
+from tests.unit.test_retroactive import NEWS, NEWS_RULE, RETURNING_GUARD, in_days, mail
 
 FRESH = settings(
     suppress_health_check=[HealthCheck.function_scoped_fixture], max_examples=25
@@ -163,24 +163,19 @@ def test_other_flag_names_count_as_no_ops_and_never_as_changes(
 # Unit 8 BR-38, Unit 11 BR-5
 
 
-def test_visible_expiry_only_already_and_drafts_split_the_acted_on_messages(
+def test_changes_already_and_drafts_split_the_acted_on_messages(
     fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
 ) -> None:
     fake_proton.add_filter("S", REQUIRE + ACTING.format('fileinto "News"; '))
     mail(fake_proton, "move", labels=["5", "0"])
     mail(fake_proton, "draft", labels=["1", "8", "0"])
-    mail(fake_proton, "placed", labels=["5", "F1"])
+    mail(fake_proton, "placed", labels=["5", "F1"], expires=in_days(30))
     mail(fake_proton, "other", from_address="a@else.example")
     shown = preview(work_account, client, "S")
-    assert sorted(e.message_id for e in shown.entries) == ["draft", "move", "placed"]
-    assert (shown.visible, shown.expiry_only, shown.already, shown.drafts) == (
-        2,
-        1,
-        0,
-        1,
-    )
+    assert sorted(e.message_id for e in shown.entries) == ["draft", "move"]
+    assert (len(shown.entries), shown.already, shown.drafts) == (2, 1, 1)
     row = audit_all(work_account, client).rows[0]
-    assert (row.changes, row.visible, row.expiry_only, row.drafts) == (3, 2, 1, 1)
+    assert (row.changes, row.already, row.drafts) == (2, 1, 1)
 
 
 def test_a_matched_message_with_nothing_left_is_already_there(
@@ -213,18 +208,19 @@ def test_the_preview_and_the_audit_count_alike_and_partition(
         labels = ["5", "F1" if placed else "0", *(["8"] if draft else [])]
         sender = f"m{n}@news.example" if matches else "x@else.example"
         mail(
-            fake_proton, f"m{n}", from_address=sender, unread=int(unread), labels=labels
+            fake_proton,
+            f"m{n}",
+            from_address=sender,
+            unread=int(unread),
+            labels=labels,
+            expires=in_days(30),
         )
     shown = preview(work_account, client, "P")
     row = audit_all(work_account, client).rows[0]
     matched = sum(m for m, *_ in spec)
     assert row.changes == len(shown.entries)
-    assert (row.visible, row.expiry_only, row.already) == (
-        shown.visible,
-        shown.expiry_only,
-        shown.already,
-    )
-    assert shown.visible + shown.expiry_only + shown.already == matched
+    assert row.already == shown.already
+    assert len(shown.entries) + shown.already == matched
     assert row.drafts == shown.drafts
 
 

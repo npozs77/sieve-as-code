@@ -131,7 +131,7 @@ RetroStatus (frozen)                             — one run, BR-27
   result: Literal["accepted", "failed"] | None
   done: int; pending: tuple[Entry, ...]
   gone: tuple[str, ...]; unchecked: tuple[str, ...]
-  expiry_unchecked: bool; script_changed: bool
+  script_changed: bool
 
 SkippedSnapshot (frozen): snapshot: Path; reason: str
 UnpreviewedRun (frozen): filter: str; started: datetime; result; reason: str   — BR-33

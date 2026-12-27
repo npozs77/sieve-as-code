@@ -230,11 +230,10 @@ The preview, `apply-retroactive` and `retroactive-audit` use one rule. Every mes
 
 | Group | Meaning |
 |-------|---------|
-| would change | An action not yet in place: a move, label, read or star |
-| expiry only | Nothing else is left, but the script sets `expire`. The message listing does not show expiry, so the tool cannot tell whether it is already set; a run sets it again. Such messages are listed with only the `expire` action |
-| already there | The filter acts on the message, everything it would do is in place, and it sets no `expire`. Counted, not listed |
+| would change | An action not yet in place: a move, label, read, star or expiry |
+| already there | The filter acts on the message and everything it would do is in place. Counted, not listed |
 
-Two more counts are shown apart: **drafts** (entries that are drafts, included in the groups above) and **no-op flags** (messages a flag action with a name other than `\Seen` or `\Flagged` ran on). Messages in Spam are evaluated unless the filter's spam guard returns (see above); a tool that always leaves Spam out counts fewer. `retroactive-audit` does not subtract what [earlier runs](#parallel-runs) still have pending; a preview does.
+Two more counts are shown apart: **drafts** (entries that are drafts, included in the groups above) and **no-op flags** (messages a flag action with a name other than `\Seen` or `\Flagged` ran on). Messages in Spam are evaluated unless the filter's spam guard returns (see above); a tool that always leaves Spam out counts fewer. `retroactive-audit` and the preview both leave out what [earlier runs](#parallel-runs) still have pending; the audit shows that number apart as `pending from earlier runs`.
 
 ### Parallel runs
 
@@ -272,11 +271,11 @@ Each run's saved actions are compared with your mailbox as it is now, so editing
 | `done` | Messages whose saved actions are all in place |
 | `pending` | Messages with an action not yet in place. This does not prove a run is still working on them |
 | `gone` | Messages no longer listed |
-| `cannot be checked` | A saved folder or label no longer exists, or only expiry was saved |
+| `cannot be checked` | A saved folder or label no longer exists, or the run's start time is unknown |
 
-Expiry cannot be seen in the message listing, so it is never verified. Snapshots from earlier development versions did not save actions and are listed as not trackable. New matching mail appears in a preview, not in a run's status.
+An `expire` action is checked like the others: it is in place when the message expires on or after the run's day plus the filter's days. Snapshots from earlier development versions did not save actions and are listed as not trackable. New matching mail appears in a preview, not in a run's status.
 
-`retroactive-audit` shows, for each enabled filter, the [counts](#how-messages-are-counted): would change, expiry only, already there, and drafts and no-op flag messages in brackets. It runs nothing.
+`retroactive-audit` counts an `expire` action as in place when the message expires on or before the filter's days from now, so mail that expired on arrival audits clean; the preview and a run still set the expiry to exactly the filter's days from now. It shows, for each enabled filter, the [counts](#how-messages-are-counted): would change, already there, and drafts, no-op flag messages and messages pending from earlier runs in brackets. Like a preview, it needs a retained snapshot with an `accepted` result to know about an earlier run. It runs nothing.
 
 ## Accounts
 

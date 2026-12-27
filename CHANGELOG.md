@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com). Semver, provisional until 1.0: the 0.x API and CLI options may still change, with an entry here.
 
-## Unreleased
+## 0.1.1 - 2026-12-27
 
 ### Changed
 

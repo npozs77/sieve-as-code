@@ -18,11 +18,11 @@ You need:
 Install the command from the release tag with [`uv`](https://docs.astral.sh/uv/). The package is not on PyPI yet:
 
 ```sh
-uv tool install git+https://github.com/npozs77/sieve-as-code@v0.1.0
+uv tool install git+https://github.com/npozs77/sieve-as-code@v0.1.1
 sieve-as-code --version
 ```
 
-`pip install git+https://github.com/npozs77/sieve-as-code@v0.1.0` in a virtual environment works too, and is the way to use the [Python API](#python-api) in your own project. To work on the code, see the [developer guide](developer-guide.md#setup).
+`pip install git+https://github.com/npozs77/sieve-as-code@v0.1.1` in a virtual environment works too, and is the way to use the [Python API](#python-api) in your own project. To work on the code, see the [developer guide](developer-guide.md#setup).
 
 ## First run
 

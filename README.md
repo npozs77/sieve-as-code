@@ -10,7 +10,7 @@ Proton Mail Sieve filters as code: plan before apply, backup before every write,
 - **No wrong-account accidents.** Every account has a fingerprint; output and prompts name it, and a mismatch stops the command.
 - **A typed Python API** next to the CLI, built on the same functions.
 
-**Status: 0.1.0, the first release.** The CLI and the Python API cover every command below; both may still change until 1.0. Design: [`concept.md`](https://github.com/npozs77/sieve-as-code/blob/main/concept.md).
+**Status: 0.1.1.** The CLI and the Python API cover every command below; both may still change until 1.0. Design: [`concept.md`](https://github.com/npozs77/sieve-as-code/blob/main/concept.md).
 
 ## Documentation
 
@@ -31,7 +31,7 @@ Proton Mail Sieve filters as code: plan before apply, backup before every write,
 Install ([details](https://github.com/npozs77/sieve-as-code/blob/main/docs/user-guide.md#install)), sign in and import:
 
 ```sh
-uv tool install git+https://github.com/npozs77/sieve-as-code@v0.1.0   # not on PyPI yet
+uv tool install git+https://github.com/npozs77/sieve-as-code@v0.1.1   # not on PyPI yet
 proton --profile personal account login
 export SIEVE_AS_CODE_ACCOUNT=personal
 sieve-as-code backup                 # keep a copy of what you have now

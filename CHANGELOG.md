@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Semver, provisional unti
 
 ## Unreleased
 
+### Changed
+
+- Expiry is now checked like every other retroactive action (#20). The listing's `expires` field is read; a filter that sets `expire N day` counts a message as changing unless it already expires on the day N days from now, whatever it had (none, shorter or longer). `retroactive-status` reads such an action as done or pending against the run's own day instead of "cannot be checked". The "expiry only" count and note are gone; Python API: `visible` and `expiry_only` are removed from `RetroPreview` and `AuditRow`, `expiry_unchecked` from `RetroStatus`; `MailMessage` gains `expires`. `retroactive-audit` counts an expiry as in place when it is on or before the filter's days from now, so earlier expiries audit clean; the preview and a run use the exact day. A filter without `expire` never reads or changes expiry.
+
 ### Fixed
 
 - `retroactive-audit` no longer counts messages that an accepted earlier run still has pending as "would change", the rule `apply-retroactive`'s preview already used (#19). They are shown apart as `N pending from earlier runs`. Python API: `AuditRow` gains `covered`. Without a retained snapshot the output is unchanged; the audit-log line is unchanged.

@@ -87,3 +87,9 @@ BR-23: `cli.py:_split_lines`, `_preview_lines`, `_retroactive_audit`; traced in 
 | Rule | File → function | Test |
 |---|---|---|
 | BR-24 | `cli.py:_retroactive_audit` | `test_the_audit_names_what_earlier_runs_still_have_pending` |
+
+## Change — expiry as a checkable action (issue #20)
+
+| Rule | File → function | Test |
+|---|---|---|
+| BR-25 | `cli.py:_split_lines`, `_retroactive_audit`, `_retroactive_status` | `test_renderers_show_every_part_of_a_result`, `test_retroactive_status_and_audit_print_and_exit_zero`, `test_retroactive_status_shows_gone_and_unchecked` |

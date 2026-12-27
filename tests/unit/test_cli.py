@@ -246,10 +246,7 @@ def test_renderers_show_every_part_of_a_result() -> None:  # BR-7, BR-9, BR-11
         approximate_by=("comparator",),
     )
     lines = cli._preview_lines(detailed)  # Unit 9 BR-23
-    assert (
-        "1 would change, 0 only get an expiry the listing cannot show, 4 already there"
-        in lines
-    )
+    assert "1 would change, 4 already there" in lines
     assert "of the changes, 1 are drafts" in lines
     assert "2 messages hit a flag action that changes nothing" in lines
     assert any("unicode comparator" in line for line in lines)
@@ -488,7 +485,7 @@ def test_retroactive_status_and_audit_print_and_exit_zero(
     snapshot.rename(old)
     assert "1 older runs not shown" in run("retroactive-status", "mine")[1]
     code, out, _ = run("retroactive-audit")
-    assert code == 0 and "mine: 2 would change, 0 expiry only" in out
+    assert code == 0 and "mine: 2 would change, 0 already there" in out
     assert "big: not previewable" in out
 
 
@@ -501,7 +498,7 @@ def test_the_audit_names_what_earlier_runs_still_have_pending(
     typed("mine", "r")
     run("apply-retroactive", "mine")
     out = run("retroactive-audit")[1]
-    assert "mine: 0 would change, 0 expiry only, 0 already there" in out
+    assert "mine: 0 would change, 0 already there" in out
     assert "(1 pending from earlier runs)" in out
 
 
@@ -585,15 +582,11 @@ def test_without_a_terminal_the_list_never_waits(
     assert run("retroactive-status", "nobody")[0] == 0 and prompts == []
 
 
-def test_retroactive_status_shows_gone_unchecked_and_the_expiry_note(
+def test_retroactive_status_shows_gone_and_unchecked(
     run: Any, env: AccountPaths, fake_proton: FakeProton, typed: Any
 ) -> None:  # BR-9
     fake_proton.folders.append({"id": "F9", "name": "Old", "path": "Old"})
-    expiring = (
-        'require ["fileinto", "vnd.proton.expire"];\n'
-        'fileinto "Old"; expire "day" "9";'
-    )
-    fake_proton.add_filter("mine", expiring)
+    fake_proton.add_filter("mine", 'require "fileinto";\nfileinto "Old";')
     message(fake_proton, "m1")
     message(fake_proton, "m2")
     typed("mine", "r")
@@ -602,7 +595,6 @@ def test_retroactive_status_shows_gone_unchecked_and_the_expiry_note(
     fake_proton.messages.pop()
     out = run("retroactive-status")[1]
     assert "0 done, 0 pending, 1 gone, 1 cannot be checked" in out
-    assert "note: expiry cannot be checked" in out
     [snapshot] = sorted(env.retroactive_dir.glob("*.json"))
     out = run("retroactive-status", snapshot.name)[1]
     assert "  gone m2" in out and "  cannot be checked m1" in out

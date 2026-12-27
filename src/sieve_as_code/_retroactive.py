@@ -3,7 +3,7 @@
 import hashlib
 import json
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, get_args
 
@@ -108,16 +108,6 @@ class RetroPreview:
     approximate_by: tuple[str, ...] = ()  # why `approximate` is true
 
     @property
-    def expiry_only(self) -> int:
-        """Unit 8 BR-38: entries whose only action is `expire`."""
-        return sum(all(a.startswith(_EXPIRE) for a in e.actions) for e in self.entries)
-
-    @property
-    def visible(self) -> int:
-        """Unit 8 BR-38: entries with an action the listing shows as pending."""
-        return len(self.entries) - self.expiry_only
-
-    @property
     def drafts(self) -> int:
         """Unit 11 BR-5: entries that are drafts."""
         return sum(e.draft for e in self.entries)
@@ -153,7 +143,6 @@ class RetroStatus:
     pending: tuple[Entry, ...]  # each with the actions still missing
     gone: tuple[str, ...]  # ids no longer listed
     unchecked: tuple[str, ...]  # ids whose actions the listing cannot show
-    expiry_unchecked: bool
     script_changed: bool
 
 
@@ -190,10 +179,8 @@ class AuditRow:
     """One enabled filter in `audit_all`; `changes` is None when not previewable."""
 
     name: str
-    changes: int | None  # every entry, expiry-only ones included (Unit 8 BR-38)
+    changes: int | None  # every entry (Unit 8 BR-38)
     note: str | None
-    visible: int = 0
-    expiry_only: int = 0
     already: int = 0
     drafts: int = 0
     noop_flags: int = 0
@@ -222,11 +209,13 @@ def _message(row: dict[str, Any]) -> MailMessage:
         text.insert(2, row.get("from_name", ""))
         number = [row["time"], row["unread"]]
         labels = row["labels"]
+        expires = row.get("expires") or None  # Unit 8 BR-41: absent, null or 0
         valid = (
             all(isinstance(value, str) for value in text)
             and all(isinstance(value, int) for value in number)
             and isinstance(labels, list)
             and all(isinstance(label, str) for label in labels)
+            and (expires is None or type(expires) is int)
         )
     except KeyError:
         valid = False
@@ -240,6 +229,7 @@ def _message(row: dict[str, Any]) -> MailMessage:
         number[0],
         bool(number[1]),
         frozenset(labels),
+        expires=expires,
     )
 
 
@@ -253,6 +243,8 @@ class _Mail:
     labels: dict[str, MailTarget]
     searched: dict[str, frozenset[str]] = field(default_factory=dict)
     groups: dict[str, frozenset[str] | None] = field(default_factory=dict)
+    now: datetime = field(default_factory=lambda: datetime.now(UTC))
+    audit: bool = False  # Unit 8 BR-42: an earlier expiry is in place
 
     def members(self, name: str) -> frozenset[str] | None:
         """Unit 11 BR-3, BR-4: case-folded group members; None when `proton` refuses."""
@@ -335,8 +327,29 @@ def _date(seconds: int) -> str:
         return "unknown"
 
 
+def _expiry_needed(action: str, message: MailMessage, mail: _Mail) -> bool:
+    """Unit 8 BR-41: `expire N day` is missing unless the expiry is on day + N.
+
+    BR-42: the audit also accepts an earlier expiry.
+    """
+    target = (mail.now + timedelta(days=int(action.split()[1]))).date()
+    seen = None if message.expires is None else _day(message.expires)
+    if seen is None:
+        return True
+    return seen > target if mail.audit else seen != target
+
+
+def _day(seconds: int) -> date | None:
+    try:
+        return datetime.fromtimestamp(seconds, UTC).date()
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
 def _needed(action: str, message: MailMessage, mail: _Mail) -> bool | None:
     """BR-14: whether `action` would change `message`; None if that cannot be seen."""
+    if action.startswith(_EXPIRE):
+        return _expiry_needed(action, message, mail)
     kind, _, name = action.partition(": ")
     if kind == "read":
         return message.unread
@@ -346,13 +359,11 @@ def _needed(action: str, message: MailMessage, mail: _Mail) -> bool | None:
     if kind == "label":
         label = mail.labels.get(key)
         return None if label is None else label.id not in message.labels
-    if kind == "move":
-        folder = mail.folders.get(key)
-        target = _SYSTEM_TARGETS.get(key) or (folder.id if folder else None)
-        if target == _SPAM:
-            return _SPAM not in message.labels
-        return None if target is None else target != _location(message, mail)[0]
-    return None  # expiry is not in the listing (BR-13)
+    folder = mail.folders.get(key)  # what remains is `move`
+    target = _SYSTEM_TARGETS.get(key) or (folder.id if folder else None)
+    if target == _SPAM:
+        return _SPAM not in message.labels
+    return None if target is None else target != _location(message, mail)[0]
 
 
 def _as_entry(message: MailMessage, mail: _Mail, actions: tuple[str, ...]) -> Entry:
@@ -379,16 +390,12 @@ def _actions(outcome: Outcome, targets: dict[str, _Target]) -> list[str]:
 
 
 def _entry(message: MailMessage, actions: list[str], mail: _Mail) -> Entry | None:
-    """Unit 8 BR-14, BR-38: the entry when an action would change the message.
-
-    A message with only `expire` left is an entry of that one action.
-    """
+    """Unit 8 BR-14, BR-38: the entry when an action would change the message."""
     states = [(action, _needed(action, message, mail)) for action in actions]
-    if any(state for _, state in states):
-        changing = tuple(action for action, state in states if state is not False)
-    else:
-        changing = tuple(action for action in actions if action.startswith(_EXPIRE))
-    return _as_entry(message, mail, changing) if changing else None
+    if not any(state for _, state in states):
+        return None
+    changing = tuple(action for action, state in states if state is not False)
+    return _as_entry(message, mail, changing)
 
 
 def _build(mail: _Mail, live: Filter, differs: bool) -> RetroPreview:
@@ -580,6 +587,7 @@ class _Stored:
     filter: str
     script_sha256: str
     messages: dict[str, tuple[str, ...]]  # id -> planned actions
+    started: datetime | None  # the run's start, from the file name
 
 
 def _snapshot_path(ref: str | Path, directory: Path) -> Path:
@@ -617,7 +625,7 @@ def _read_snapshot(ref: str | Path, paths: AccountPaths, fingerprint: str) -> _S
     if document["fingerprint"] != fingerprint:
         raise BackupError(f"{path}: belongs to a different Proton account")
     messages = {key: tuple(actions) for key, actions in planned.items()}
-    return _Stored(path, texts[0], texts[1], messages)
+    return _Stored(path, texts[0], texts[1], messages, _started(path))
 
 
 def _is_plan(value: object) -> bool:
@@ -654,6 +662,20 @@ class _Progress:
     unchecked: tuple[str, ...]
 
 
+def _tracked(
+    action: str, message: MailMessage, mail: _Mail, started: datetime | None
+) -> bool | None:
+    """Unit 8 BR-27: a saved action still to happen; an expiry later than the run's
+    own counts as done, so a later run or a hand extension is not undone."""
+    if not action.startswith(_EXPIRE):
+        return _needed(action, message, mail)
+    if started is None:
+        return None
+    target = (started + timedelta(days=int(action.split()[1]))).date()
+    seen = None if message.expires is None else _day(message.expires)
+    return seen is None or seen < target
+
+
 def _track(stored: _Stored, listed: dict[str, MailMessage], mail: _Mail) -> _Progress:
     """BR-27: each message's saved actions against the mailbox now."""
     done, pending = 0, {}
@@ -664,13 +686,11 @@ def _track(stored: _Stored, listed: dict[str, MailMessage], mail: _Mail) -> _Pro
         if message is None:
             gone.append(key)
             continue
-        states = [(action, _needed(action, message, mail)) for action in planned]
-        expiry = tuple(a for a in planned if a.startswith(_EXPIRE))
+        states = [(a, _tracked(a, message, mail, stored.started)) for a in planned]
         waiting = tuple(action for action, state in states if state)
-        unseen = [a for a, state in states if state is None and a not in expiry]
         if waiting:
-            pending[key] = waiting + expiry
-        elif unseen or len(expiry) == len(planned):
+            pending[key] = waiting
+        elif any(state is None for _, state in states):
             unchecked.append(key)
         else:
             done += 1
@@ -734,13 +754,12 @@ def _status_of(
     return RetroStatus(
         stored.filter,
         stored.path,
-        _started(stored.path),
+        stored.started,
         _recorded_result(paths.audit_log, stored.path.name),
         progress.done,
         tuple(_as_entry(m, mail, progress.pending[m.id]) for m in pending),
         progress.gone,
         progress.unchecked,
-        any(a.startswith(_EXPIRE) for acts in stored.messages.values() for a in acts),
         not digest or digest.hexdigest() != stored.script_sha256,
     )
 
@@ -838,7 +857,7 @@ def _row(shown: RetroPreview) -> AuditRow:
     note = (
         f"approximate: {', '.join(shown.approximate_by)}" if shown.approximate else None
     )
-    counts = (shown.visible, shown.expiry_only, shown.already, shown.drafts)
+    counts = (shown.already, shown.drafts)
     return AuditRow(
         shown.filter,
         len(shown.entries),
@@ -854,6 +873,8 @@ def audit_all(paths: AccountPaths, client: ProtonClient) -> RetroAudit:
     check_client(paths, client)
     enabled = [f for f in discover(client).filters if f.enabled]
     mail = _read_mail(client) if enabled else None
+    if mail:
+        mail.audit = True
     rows = (
         tuple(
             _row(_without_covered(paths, client, mail, _build(mail, f, False)))

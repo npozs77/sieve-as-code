@@ -1142,6 +1142,32 @@ def test_a_fully_covered_filter_can_still_be_run(
     assert one(work_account, client, again.snapshot).done == 0
 
 
+def test_the_audit_leaves_out_what_an_accepted_run_still_has_pending(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # Unit 8 BR-40
+    started(fake_proton, work_account, client)
+    [row] = audit_all(work_account, client).rows
+    assert (row.visible, row.changes, row.covered) == (0, 0, 3)
+    fake_proton.filters[0]["sieve"] = NEWS + 'fileinto "Receipts";\n'
+    mail(fake_proton, "m4")
+    [row] = audit_all(work_account, client).rows
+    assert (row.changes, row.covered) == (4, 0)  # a new action is not covered
+    assert audit_lines(work_account)[-1]["detail"] == {
+        "filters": 1,
+        "not_previewable": 0,
+        "approximate": 0,
+    }
+
+
+def test_the_audit_ignores_runs_that_covered_nothing(
+    fake_proton: FakeProton, client: ProtonClient, work_account: AccountPaths
+) -> None:  # Unit 8 BR-40, BR-31
+    started(fake_proton, work_account, client)
+    work_account.audit_log.unlink()
+    [row] = audit_all(work_account, client).rows
+    assert (row.changes, row.covered) == (3, 0)
+
+
 @pytest.mark.parametrize("log", [None, b"", b"\xff\xfe", b"junk\n[1]\n{}\n"])
 def test_a_run_with_no_recorded_result_covers_nothing(
     fake_proton: FakeProton,

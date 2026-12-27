@@ -492,6 +492,19 @@ def test_retroactive_status_and_audit_print_and_exit_zero(
     assert "big: not previewable" in out
 
 
+def test_the_audit_names_what_earlier_runs_still_have_pending(
+    run: Any, env: AccountPaths, fake_proton: FakeProton, typed: Any
+) -> None:  # Unit 9 BR-24
+    fake_proton.add_filter("mine", MOVE)
+    message(fake_proton)
+    assert "pending from earlier runs" not in run("retroactive-audit")[1]
+    typed("mine", "r")
+    run("apply-retroactive", "mine")
+    out = run("retroactive-audit")[1]
+    assert "mine: 0 would change, 0 expiry only, 0 already there" in out
+    assert "(1 pending from earlier runs)" in out
+
+
 def test_runs_within_one_millisecond_are_listed_oldest_first(
     run: Any, fake_proton: FakeProton, typed: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:  # BR-20, RVQ-Q42

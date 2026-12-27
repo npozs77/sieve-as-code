@@ -464,6 +464,7 @@ def _retroactive_audit(args: argparse.Namespace) -> int:
                 f"{row.visible} would change, {row.expiry_only} expiry only, "
                 f"{row.already} already there"
             )
+            notes += [f"{row.covered} pending from earlier runs"] * bool(row.covered)
             notes += [f"{row.drafts} drafts"] * bool(row.drafts)
             notes += [f"{row.noop_flags} no-op flag messages"] * bool(row.noop_flags)
         lines.append(

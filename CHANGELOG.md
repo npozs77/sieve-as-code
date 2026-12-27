@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com). Semver, provisional until 1.0: the 0.x API and CLI options may still change, with an entry here.
 
+## Unreleased
+
+### Fixed
+
+- `retroactive-audit` no longer counts messages that an accepted earlier run still has pending as "would change", the rule `apply-retroactive`'s preview already used (#19). They are shown apart as `N pending from earlier runs`. Python API: `AuditRow` gains `covered`. Without a retained snapshot the output is unchanged; the audit-log line is unchanged.
+
 ## 0.1.0 - 2026-12-18
 
 First release.

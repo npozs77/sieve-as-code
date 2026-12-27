@@ -93,3 +93,9 @@ BR-34 to BR-38 amend BR-10, BR-12, BR-13, BR-14 and BR-28; code and tests are tr
 |---|---|---|
 | BR-39 | `_retroactive.py:_build` (`spam handling` in `approximate_by`); `cli.py:_preview_lines` | `test_a_preview_where_spam_decides_the_outcome_is_approximate`, `test_an_unmatched_spam_message_does_not_make_a_preview_approximate` |
 | BR-4, BR-30 (verified, unchanged) | — | `tests/live/test_spam_matrix.py` (9 cells, `proton-cli` 5.7.0, opt-in) |
+
+## Change — audit and earlier runs (issue #19)
+
+| Rule | File → function | Test |
+|---|---|---|
+| BR-40 | `_retroactive.py:audit_all`, `_row`, `AuditRow.covered` | `test_the_audit_leaves_out_what_an_accepted_run_still_has_pending`, `test_the_audit_ignores_runs_that_covered_nothing` |

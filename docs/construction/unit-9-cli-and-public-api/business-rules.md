@@ -32,3 +32,4 @@ Unit 11 builds this row; it is not restated there.
 | ID | Rule (condition → outcome) | Source |
 |----|----------------------------|--------|
 | BR-23 | Addendum (RVQ-Q48). `retroactive-audit` prints per filter: would change (`visible`), expiry only, already there, drafts, and a note (`approximate`, `N no-op flag actions`, or the not-previewable reason); `apply-retroactive`'s preview states the same split before the typed confirmation. `RetroPreview` and `AuditRow` fields are exported as Unit 8 BR-38 gives them; exit codes are unchanged. | FR-RETRO.1, FR-RETRO.5, FR-CLI.1 |
+| BR-24 | Addendum (issue #19), amends BR-23. `retroactive-audit` adds the note `N pending from earlier runs` (Unit 8 BR-40 `covered`) after the approximate note and before drafts; nothing is added when `covered` is 0. | FR-RETRO.3, FR-RETRO.5, FR-CLI.1 |

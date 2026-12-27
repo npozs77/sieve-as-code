@@ -81,3 +81,9 @@ No gaps.
 ## Addendum — Unit 11 (RVQ-Q48)
 
 BR-23: `cli.py:_split_lines`, `_preview_lines`, `_retroactive_audit`; traced in the Unit 11 summary.
+
+## Change — audit and earlier runs (issue #19)
+
+| Rule | File → function | Test |
+|---|---|---|
+| BR-24 | `cli.py:_retroactive_audit` | `test_the_audit_names_what_earlier_runs_still_have_pending` |

@@ -234,7 +234,7 @@ The preview, `apply-retroactive` and `retroactive-audit` use one rule. Every mes
 | expiry only | Nothing else is left, but the script sets `expire`. The message listing does not show expiry, so the tool cannot tell whether it is already set; a run sets it again. Such messages are listed with only the `expire` action |
 | already there | The filter acts on the message, everything it would do is in place, and it sets no `expire`. Counted, not listed |
 
-Two more counts are shown apart: **drafts** (entries that are drafts, included in the groups above) and **no-op flags** (messages a flag action with a name other than `\Seen` or `\Flagged` ran on). Messages in Spam are evaluated unless the filter's spam guard returns (see above); a tool that always leaves Spam out counts fewer. `retroactive-audit` does not subtract what [earlier runs](#parallel-runs) still have pending; a preview does.
+Two more counts are shown apart: **drafts** (entries that are drafts, included in the groups above) and **no-op flags** (messages a flag action with a name other than `\Seen` or `\Flagged` ran on). Messages in Spam are evaluated unless the filter's spam guard returns (see above); a tool that always leaves Spam out counts fewer. `retroactive-audit` and the preview both leave out what [earlier runs](#parallel-runs) still have pending; the audit shows that number apart as `pending from earlier runs`.
 
 ### Parallel runs
 
@@ -276,7 +276,7 @@ Each run's saved actions are compared with your mailbox as it is now, so editing
 
 Expiry cannot be seen in the message listing, so it is never verified. Snapshots from earlier development versions did not save actions and are listed as not trackable. New matching mail appears in a preview, not in a run's status.
 
-`retroactive-audit` shows, for each enabled filter, the [counts](#how-messages-are-counted): would change, expiry only, already there, and drafts and no-op flag messages in brackets. It runs nothing.
+`retroactive-audit` shows, for each enabled filter, the [counts](#how-messages-are-counted): would change, expiry only, already there, and drafts, no-op flag messages and messages pending from earlier runs in brackets. Like a preview, it needs a retained snapshot with an `accepted` result to know about an earlier run. It runs nothing.
 
 ## Accounts
 

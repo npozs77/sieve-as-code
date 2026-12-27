@@ -197,6 +197,7 @@ class AuditRow:
     already: int = 0
     drafts: int = 0
     noop_flags: int = 0
+    covered: int = 0  # Unit 8 BR-40: messages accepted earlier runs still have pending
 
 
 @dataclass(frozen=True)
@@ -838,7 +839,14 @@ def _row(shown: RetroPreview) -> AuditRow:
         f"approximate: {', '.join(shown.approximate_by)}" if shown.approximate else None
     )
     counts = (shown.visible, shown.expiry_only, shown.already, shown.drafts)
-    return AuditRow(shown.filter, len(shown.entries), note, *counts, shown.noop_flags)
+    return AuditRow(
+        shown.filter,
+        len(shown.entries),
+        note,
+        *counts,
+        shown.noop_flags,
+        shown.covered,
+    )
 
 
 def audit_all(paths: AccountPaths, client: ProtonClient) -> RetroAudit:
@@ -846,7 +854,14 @@ def audit_all(paths: AccountPaths, client: ProtonClient) -> RetroAudit:
     check_client(paths, client)
     enabled = [f for f in discover(client).filters if f.enabled]
     mail = _read_mail(client) if enabled else None
-    rows = tuple(_row(_build(mail, f, False)) for f in enabled) if mail else ()
+    rows = (
+        tuple(
+            _row(_without_covered(paths, client, mail, _build(mail, f, False)))
+            for f in enabled
+        )
+        if mail
+        else ()
+    )
     detail = {
         "filters": len(rows),
         "not_previewable": sum(row.changes is None for row in rows),
